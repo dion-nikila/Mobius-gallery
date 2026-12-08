@@ -875,10 +875,11 @@ function AboutPage({ onSelect }) {
       <div className="container">
         <div className="about-hero">
           <div className="about-essay">
-            <h1>I’m Dion,<br /> I draw things</h1>
+            <h1>Hellooo, I'm dion.</h1>
             <div className="about-copy text-lead">
-              <p>I’m drawn to the details that make a pose recognizable, like the angle of a shoulder or the space between an arm and the torso. I work in acrylic on canvas and in watercolor and fineliner in my sketchbooks.</p>
-              <p>I built the gallery around a Möbius strip so the drawings have no obvious first or last. Follow one of the off-center lights and it takes two laps to get back where it started.</p>
+              <p>I've been drawing my entire life, but in 2026 I decided that it's time for me to put myself out there. I am based in Sri Lanka and I'm trying to make a name for myself while doing the one thing I've genuinely been in love with my whole life. Whoever you are reading this, I hope you love doing your thing just as much as I love doing mine &lt;3.</p>
+              <p>Pls don't hesitate to reach out to me through <a href="#/contact" className="text-link">this site</a>, or <a href={INSTAGRAM_URL} className="text-link">my socials</a>, if you want to talk to me about anything, from the process, finding inspiration, staying consistent to just maybe even just talking about Jojos or just talking at all.</p>
+              <p>This whole site is actually a jojo reference lol.</p>
             </div>
           </div>
           <div className="about-feature">
@@ -893,11 +894,6 @@ function AboutPage({ onSelect }) {
             ))}
           </div>
         )}
-
-        <div className="about-invitation">
-          <h2>Don’t be a stranger.</h2>
-          <p>I make portraits, character art, covers, and posters. If you have a piece in mind, <a href="#/contact" className="text-link">send me a note</a>.</p>
-        </div>
       </div>
     </section>
   );
