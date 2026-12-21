@@ -1022,6 +1022,7 @@ export default function MobiusPortfolio() {
                 {item.label}
               </a>
             ))}
+            <a href="/atlas/">Atlas</a>
           </nav>
 
           <div className="header-actions">
@@ -1069,6 +1070,7 @@ export default function MobiusPortfolio() {
                   {item.label}
                 </a>
               ))}
+              <a href="/atlas/">Atlas</a>
             </div>
           </motion.nav>
         )}
