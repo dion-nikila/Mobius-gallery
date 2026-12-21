@@ -2,66 +2,6 @@
   "schemaVersion": 1,
   "artworks": [
     {
-      "id": "a9b8e9c2-2384-4f9e-b159-50d4891bafc6",
-      "title": "Inherited your dad's crazy eyes",
-      "image": "art/uploads/a9b8e9c2-2384-4f9e-b159-50d4891bafc6.webp",
-      "thumbnail": "art/thumbnails/a9b8e9c2-2384-4f9e-b159-50d4891bafc6.webp",
-      "year": "",
-      "medium": "",
-      "visible": true,
-      "featured": false,
-      "availability": "available",
-      "description": "Dio brando and Giorno Giovanna from Jojo's Bizarre Adventure, inspired by Nicole Dollanganger's song \"White Trashing\"."
-    },
-    {
-      "id": "05807e8a-c1fc-425f-b42c-13af7668423c",
-      "title": "I only exist for you.",
-      "image": "art/uploads/05807e8a-c1fc-425f-b42c-13af7668423c.webp",
-      "thumbnail": "art/thumbnails/05807e8a-c1fc-425f-b42c-13af7668423c.webp",
-      "year": "",
-      "medium": "Acrylic on canvas",
-      "visible": true,
-      "featured": true,
-      "availability": "available",
-      "description": "Inspired by \"Clayface\" (2026)"
-    },
-    {
-      "id": "decay",
-      "title": "Decay",
-      "legacyTitle": "Decay",
-      "image": "art/Decay.jpg",
-      "thumbnail": "art/thumbnails/Decay.jpg",
-      "year": "2021",
-      "medium": "Acrylic on canvas, wooden frame",
-      "visible": true,
-      "featured": true,
-      "availability": "inquire"
-    },
-    {
-      "id": "tomura-shigaraki",
-      "title": "Tomura Shigaraki",
-      "legacyTitle": "Tomura Shigaraki",
-      "image": "art/Tomura Shigaraki.jpg",
-      "thumbnail": "art/thumbnails/Tomura Shigaraki.jpg",
-      "year": "2026",
-      "medium": "Watercolor and fineliner on sketchbook paper",
-      "visible": true,
-      "featured": false,
-      "availability": "inquire"
-    },
-    {
-      "id": "eight-handled-sword-divergent-sila-divine-general-mahoraga",
-      "title": "Eight-Handled Sword Divergent Sila Divine General Mahoraga",
-      "legacyTitle": "Eight Handled Sword Divergent Sila Divine General Mahoraga",
-      "image": "art/Eight-Handled Sword Divergent Sila Divine General Mahoraga.jpg",
-      "thumbnail": "art/thumbnails/Eight-Handled Sword Divergent Sila Divine General Mahoraga.jpg",
-      "year": "2025",
-      "medium": "Watercolor and fineliner on sketchbook paper",
-      "visible": true,
-      "featured": false,
-      "availability": "inquire"
-    },
-    {
       "id": "explode",
       "title": "Explode",
       "legacyTitle": "Explode",
@@ -167,6 +107,66 @@
       "medium": "Acrylic on canvas, wooden frame",
       "visible": true,
       "featured": true,
+      "availability": "inquire"
+    },
+    {
+      "id": "a9b8e9c2-2384-4f9e-b159-50d4891bafc6",
+      "title": "Inherited your dad's crazy eyes",
+      "image": "art/uploads/a9b8e9c2-2384-4f9e-b159-50d4891bafc6.webp",
+      "thumbnail": "art/thumbnails/a9b8e9c2-2384-4f9e-b159-50d4891bafc6.webp",
+      "year": "",
+      "medium": "",
+      "visible": true,
+      "featured": false,
+      "availability": "available",
+      "description": "Dio brando and Giorno Giovanna from Jojo's Bizarre Adventure, inspired by Nicole Dollanganger's song \"White Trashing\"."
+    },
+    {
+      "id": "05807e8a-c1fc-425f-b42c-13af7668423c",
+      "title": "I only exist for you.",
+      "image": "art/uploads/05807e8a-c1fc-425f-b42c-13af7668423c.webp",
+      "thumbnail": "art/thumbnails/05807e8a-c1fc-425f-b42c-13af7668423c.webp",
+      "year": "",
+      "medium": "Acrylic on canvas",
+      "visible": true,
+      "featured": true,
+      "availability": "available",
+      "description": "Inspired by \"Clayface\" (2026)"
+    },
+    {
+      "id": "decay",
+      "title": "Decay",
+      "legacyTitle": "Decay",
+      "image": "art/Decay.jpg",
+      "thumbnail": "art/thumbnails/Decay.jpg",
+      "year": "2021",
+      "medium": "Acrylic on canvas, wooden frame",
+      "visible": true,
+      "featured": true,
+      "availability": "inquire"
+    },
+    {
+      "id": "tomura-shigaraki",
+      "title": "Tomura Shigaraki",
+      "legacyTitle": "Tomura Shigaraki",
+      "image": "art/Tomura Shigaraki.jpg",
+      "thumbnail": "art/thumbnails/Tomura Shigaraki.jpg",
+      "year": "2026",
+      "medium": "Watercolor and fineliner on sketchbook paper",
+      "visible": true,
+      "featured": false,
+      "availability": "inquire"
+    },
+    {
+      "id": "eight-handled-sword-divergent-sila-divine-general-mahoraga",
+      "title": "Eight-Handled Sword Divergent Sila Divine General Mahoraga",
+      "legacyTitle": "Eight Handled Sword Divergent Sila Divine General Mahoraga",
+      "image": "art/Eight-Handled Sword Divergent Sila Divine General Mahoraga.jpg",
+      "thumbnail": "art/thumbnails/Eight-Handled Sword Divergent Sila Divine General Mahoraga.jpg",
+      "year": "2025",
+      "medium": "Watercolor and fineliner on sketchbook paper",
+      "visible": true,
+      "featured": false,
       "availability": "inquire"
     }
   ]
