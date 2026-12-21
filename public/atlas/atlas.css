@@ -242,3 +242,8 @@ dialog #close{margin:0;padding:0}
 #viewer #stage[data-mode=art] #caption{bottom:15%}
 #viewer #stage[data-mode=map]:after{background:linear-gradient(#03060be0,transparent 21%,transparent 61%,#02060cdb 83%,#02060cf5)}
 @media(max-width:350px){#viewer #top #flip button{min-width:28px}}
+#modal details{padding:10px 0;border-color:var(--rule);font-size:14px}
+#modal details p{font-size:14px}
+#modal details summary{min-height:24px}
+#modal details summary:hover{color:white}
+#caption #label{font-size:clamp(10px,2.6vw,12px)}
