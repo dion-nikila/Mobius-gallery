@@ -425,7 +425,7 @@ function FloatingPoetry() {
   );
 }
 
-function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
+function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
   const frame = useRef(null);
   const panel = useRef(null);
   const ghost = useRef(null);
@@ -496,7 +496,10 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
       yAxis.copy(readableUp);
     }
 
-    const faceAssist = focus * 0.08;
+    // Relax foreshortening on the near arc only. The far edge still
+    // follows the full twist of the ribbon.
+    const near = mobile ? smoothstep(.12, .9, focus) : 0;
+    const faceAssist = focus * .08 + near * .30;
     zAxis.lerp(cameraDir, faceAssist).normalize();
 
     yAxis.sub(zAxis.clone().multiplyScalar(yAxis.dot(zAxis))).normalize();
@@ -508,6 +511,15 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
     if (focus > 0.55 && yAxis.dot(cameraUp) < 0) {
       xAxis.multiplyScalar(-1);
       yAxis.multiplyScalar(-1);
+    }
+
+    if (near > 0) {
+      const screenUp = printAxes.current.cameraUp.setFromMatrixColumn(state.camera.matrixWorld, 1)
+        .applyQuaternion(frame.current.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
+      if (screenUp.dot(yAxis) < 0) screenUp.negate();
+      yAxis.lerp(screenUp, near * .4);
+      xAxis.crossVectors(yAxis, zAxis).normalize();
+      yAxis.crossVectors(zAxis, xAxis).normalize();
     }
 
     const lift = hovered ? 0.12 : 0.045 + focus * 0.04;
@@ -574,8 +586,11 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
     if (Math.abs(vertical) > .12) axes.inverted = vertical < 0;
     const back = axes.normal.dot(axes.eye) > 0;
     const flipX = back !== axes.inverted;
-    const rx = Math.abs(texture.repeat.x);
-    const ry = Math.abs(texture.repeat.y);
+    // Change the crop with the near edge to preserve the aspect ratio.
+    const widen = 1 + .12 * near * (1 - fold);
+    const crop = PANEL_ASPECT * widen * texture.image.height / texture.image.width;
+    const rx = Math.min(1, crop);
+    const ry = Math.min(1, 1 / crop);
     texture.repeat.set(flipX ? -rx : rx, axes.inverted ? -ry : ry);
     texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2);
 
@@ -583,12 +598,12 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
     const densityScale = Math.min(1, Math.sqrt(PANEL_DENSITY_BASE / count));
     const homeScale =
       (hovered ? 1.28 : 0.76 + focus * 0.5) * (0.82 + intro * 0.18) * densityScale;
-    const targetScale = THREE.MathUtils.lerp(homeScale, Math.min(2.26, 1.86 * state.size.width / state.size.height) * (1 - .11 * Math.cos(angle)), fold);
+    const targetScale = THREE.MathUtils.lerp(homeScale * (1 + near * .04), Math.min(2.26, 1.86 * state.size.width / state.size.height) * (1 - .11 * Math.cos(angle)), fold);
     const targetOpacity = THREE.MathUtils.lerp((hovered ? 1 : 0.52 + focus * 0.48) * intro, .92, fold);
     const ghostOpacity = (hovered ? 0.08 : 0.025 + backness * 0.18) * intro * (1 - fold);
     const ghostScale = 0.92 + backness * 0.08;
 
-    panel.current.scale.x = THREE.MathUtils.damp(panel.current.scale.x, targetScale, 6.4, safeDelta);
+    panel.current.scale.x = THREE.MathUtils.damp(panel.current.scale.x, targetScale * widen, 6.4, safeDelta);
     panel.current.scale.y = THREE.MathUtils.damp(panel.current.scale.y, targetScale, 6.4, safeDelta);
 
     panel.current.material.opacity = THREE.MathUtils.damp(
@@ -795,7 +810,7 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     if (group.current) {
       const intro = smoothstep(0.05, 2.2, state.clock.elapsedTime);
       const aspect = state.size.width / state.size.height;
-      const homeScale = mobile ? fit.scale : .85 + intro * .12 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
+      const homeScale = mobile ? fit.scale * 1.025 : .85 + intro * .12 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
       const targetScale = THREE.MathUtils.lerp(homeScale, .82, motion.fold);
       const nextScale = THREE.MathUtils.damp(group.current.scale.x, targetScale, mobile ? 10 : 3.2, safeDelta);
       group.current.scale.setScalar(nextScale);
@@ -842,6 +857,7 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
         {artworks.map((art, i) => (
           <Suspense key={art.id} fallback={null}>
           <MemoizedArtworkPanel
+            mobile={mobile}
             index={i}
             count={artworks.length}
             art={art}

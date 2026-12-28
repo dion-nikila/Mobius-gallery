@@ -715,11 +715,13 @@ function DesktopGalleryPreview({ onSelect }) {
   );
 }
 
-function GestureHint({ used, home = false }) {
-  return <span className="gesture-hint" data-used={used}>
-    <span className="mouse-hint">Scroll or drag to {home ? "rotate" : "browse"}</span>
-    <span className="touch-hint">Swipe to {home ? "rotate" : "browse"}</span>
-  </span>;
+function GestureHint({ used }) {
+  return <svg className="gesture-hint" data-used={used} aria-hidden="true"
+    viewBox="0 0 84 20" fill="none" stroke="currentColor">
+    <path d="M3 14 Q42 -1 81 14" opacity=".38" strokeWidth=".8" />
+    <path d="M3 14 Q42 -1 81 14" pathLength="100" className="orbit-trace" />
+    <path d="M0 14h6m-3-3v6m75-3h6m-3-3v6" opacity=".7" strokeWidth=".8" />
+  </svg>;
 }
 
 function HomePage({ onSelect, page, position, move, paused }) {
@@ -847,7 +849,7 @@ function HomePage({ onSelect, page, position, move, paused }) {
             </div>
           </div>
 
-          <GestureHint home used={rotated} />
+          <GestureHint used={rotated} />
           <div className="landing-copy pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-8 md:px-10 md:pb-10">
             <h1 className="max-w-3xl text-3xl font-semibold leading-[1.08] tracking-tight text-white md:text-5xl">{landingTitle}</h1>
             <div className="pointer-events-auto mt-2 flex w-fit flex-wrap gap-x-5">

@@ -1201,28 +1201,25 @@ button, a, select { cursor: pointer; }
 .artwork-image { display: block; }
 
 .gesture-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: .7rem;
+  display: block;
+  width: 68px;
   margin-top: 1rem;
-  color: #c2d1dd;
-  font: 11px/1.5 var(--font-mono);
-  letter-spacing: .025em;
+  color: #bad9ee;
   pointer-events: none;
   transition: opacity .55s ease;
 }
 .gesture-hint[data-used="true"] { opacity: 0; }
-.gesture-hint::before {
-  content: "";
-  width: 2px;
-  height: 24px;
-  background: linear-gradient(#bfe4ff 0 0) no-repeat 0 0 / 100% 35%, #c4dfff3b;
-  animation: scroll-trace 2s ease-in-out infinite;
+.orbit-trace {
+  stroke: #eef9ff;
+  stroke-width: 2.6;
+  stroke-dasharray: 2 100;
+  stroke-linecap: round;
+  animation: orbit-sweep 2.3s cubic-bezier(.42,0,.35,1) infinite alternate;
 }
-.gesture-hint[data-used="true"]::before { animation: none; }
-@keyframes scroll-trace {
-  0%, 15% { background-position: 0 0; }
-  80%, 100% { background-position: 100% 100%; }
+.gesture-hint[data-used="true"] .orbit-trace { animation: none; }
+@keyframes orbit-sweep {
+  from { stroke-dashoffset: -5; }
+  to { stroke-dashoffset: -93; }
 }
 .landing-page > .gesture-hint {
   position: absolute;
@@ -1230,13 +1227,7 @@ button, a, select { cursor: pointer; }
   bottom: 3rem;
   z-index: 2;
 }
-.touch-hint { display: none; }
-@media (pointer: coarse) {
-  .gesture-hint::before { width: 28px; height: 2px; background-size: 35% 100%; animation-direction: alternate; }
-  .mouse-hint { display: none; }
-  .touch-hint { display: inline; }
-}
 @media (width < 62rem) {
-  .landing-page > .gesture-hint { right: 1rem; top: var(--header-height); bottom: auto; left: 1rem; }
-  .plate .gesture-hint { margin-top: .65rem; }
+  .landing-page > .gesture-hint { top: var(--header-height); bottom: auto; left: 1rem; }
+  .plate .gesture-hint { margin: .75rem auto 0; }
 }
