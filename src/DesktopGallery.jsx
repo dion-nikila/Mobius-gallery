@@ -521,7 +521,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
     const fold = motion.fold || 0;
     const phase = state.clock.elapsedTime * .32;
     const swell = Math.sin(phase + base * 2);
-    const angle = base + (motion.spin ?? 0) + .082 * Math.sin(phase * .63) + .024 * swell;
+    const angle = base + (motion.spin ?? 0) + (motion.drift ?? 0) + .036 * Math.sin(phase * .63) + .018 * swell;
     if (fold > .0001) {
       const depth = 7.6 + 1.15 * Math.cos(angle + .55);
       const height = 2 * depth * Math.tan(THREE.MathUtils.degToRad(state.camera.fov / 2));
@@ -770,6 +770,10 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     remaining.current -= safeDelta;
     if (turn && remaining.current > 0) state.invalidate();
     motion.fold = THREE.MathUtils.damp(motion.fold ?? 0, turn ? 1 : 0, 4.2, safeDelta);
+    // Keep orbit travel independent of the selected artwork and user drag.
+    if (turn && !motion.scrub) {
+      motion.drift = mod((motion.drift ?? 0) + IDLE_LOOP_SPEED * 1.6 * Math.min(delta, .065), TAU);
+    }
     motion.spin = THREE.MathUtils.damp(motion.spin ?? 0, spin + (motion.scrub || 0), motion.scrub ? 19 : 5, safeDelta);
     ribbon.current.scale.setScalar(Math.max(.001, 1 - motion.fold ** 1.4));
     ribbon.current.visible = motion.fold < .98;

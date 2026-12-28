@@ -715,12 +715,20 @@ function DesktopGalleryPreview({ onSelect }) {
   );
 }
 
+function GestureHint({ used, home = false }) {
+  return <span className="gesture-hint" data-used={used}>
+    <span className="mouse-hint">Scroll or drag to {home ? "rotate" : "browse"}</span>
+    <span className="touch-hint">Swipe to {home ? "rotate" : "browse"}</span>
+  </span>;
+}
+
 function HomePage({ onSelect, page, position, move, paused }) {
   const isMobile = useSyncExternalStore(subscribeToViewport, getIsMobile);
   const isVisible = useDocumentVisibility();
   const reduceMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [rotated, setRotated] = useState(false);
   const canUseWebGL = useMemo(() => !reduceMotion && supportsWebGL(), [reduceMotion]);
   const motionRef = useRef({ progress: 0, velocity: 0 });
   const inner = page !== "/";
@@ -767,7 +775,8 @@ function HomePage({ onSelect, page, position, move, paused }) {
           data-gallery="3d"
           className={`desktop-gallery-canvas absolute inset-0 transition-opacity duration-500 ${ready ? "opacity-100" : "pointer-events-none opacity-0"}`}
           onWheel={(event) => {
-            if (inner) return;
+            if (inner || event.ctrlKey || !event.deltaY) return;
+            setRotated(true);
             motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity + event.deltaY * 0.00128));
           }}
           onPointerDown={(event) => {
@@ -786,6 +795,7 @@ function HomePage({ onSelect, page, position, move, paused }) {
             if (!current || (event.buttons & 1) === 0) return;
             const motion = motionRef.current;
             if (!motion.moved && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 5) return;
+            if (!motion.moved && !inner) setRotated(true);
             motion.moved = true;
             const delta = event.clientX - current.lastX;
             if (inner) {
@@ -837,6 +847,7 @@ function HomePage({ onSelect, page, position, move, paused }) {
             </div>
           </div>
 
+          <GestureHint home used={rotated} />
           <div className="landing-copy pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-8 md:px-10 md:pb-10">
             <h1 className="max-w-3xl text-3xl font-semibold leading-[1.08] tracking-tight text-white md:text-5xl">{landingTitle}</h1>
             <div className="pointer-events-auto mt-2 flex w-fit flex-wrap gap-x-5">
@@ -853,6 +864,37 @@ function HomePage({ onSelect, page, position, move, paused }) {
 function WorkPage({ onSelect, position, move, blocked }) {
   const index = mod(position, artworks.length);
   const art = artworks[index];
+  const [firstPosition, setFirstPosition] = useState(position);
+  if (firstPosition !== null && position !== firstPosition) setFirstPosition(null);
+
+  const folio = useRef(null);
+  const wheel = useRef({ last: -Infinity, distance: 0, switched: -Infinity });
+  useEffect(() => {
+    if (blocked) return;
+    const main = folio.current.closest("main");
+    function browse(event) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || window.scrollY > 1) return;
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (!delta) return;
+      const dir = Math.sign(delta);
+      const track = wheel.current;
+      const now = performance.now();
+      const newGesture = now - track.last > 155 || track.distance * dir < 0;
+      track.last = now;
+      if (newGesture) track.distance = 0;
+      // Leave the document scrollable at the ends of the collection.
+      if (index + dir < 0 || index + dir >= artworks.length) return;
+      event.preventDefault();
+      if (!newGesture && now - track.switched < 420) return;
+      track.distance += delta * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? window.innerHeight : 1);
+      if (Math.abs(track.distance) < 36) return;
+      track.distance = 0;
+      track.switched = now;
+      move(dir);
+    }
+    main.addEventListener("wheel", browse, { passive: false });
+    return () => main.removeEventListener("wheel", browse);
+  }, [index, blocked, move]);
   useEffect(() => {
     if (blocked) return;
     function keys(event) {
@@ -865,7 +907,7 @@ function WorkPage({ onSelect, position, move, blocked }) {
   }, [blocked, move]);
 
   return (
-    <section className="folio" aria-label="Artwork archive">
+    <section ref={folio} className="folio" aria-label="Artwork archive">
       <div className="print-view">
         <SwipePrint art={art} move={move} enlarge={onSelect} />
         <div className="plate">
@@ -874,6 +916,7 @@ function WorkPage({ onSelect, position, move, blocked }) {
               <button type="button" onClick={() => onSelect(art)}>{art.title}</button>
             </h1>
           </div>
+          <GestureHint used={firstPosition === null} />
         </div>
       </div>
     </section>
