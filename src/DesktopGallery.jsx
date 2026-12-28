@@ -435,7 +435,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
 
   useCursor(hovered);
 
-  const texture = useArtworkTexture(art.thumbnail);
+  const texture = useArtworkTexture(art.panel);
 
   useFrame((state, delta) => {
     if (!frame.current || !panel.current || !ghost.current) return;
@@ -576,6 +576,8 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
       safeDelta
     );
 
+    // Skip the three backing planes completely once the prints unfold.
+    ghost.current.visible = glow.current.visible = inlay.current.visible = fold < .99;
     ghost.current.material.opacity = THREE.MathUtils.damp(
       ghost.current.material.opacity,
       ghostOpacity,
@@ -588,7 +590,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
     if (glow.current) {
       glow.current.material.opacity = THREE.MathUtils.damp(
         glow.current.material.opacity,
-        hovered ? 0.25 : 0.06 + focus * 0.16,
+        (hovered ? 0.25 : 0.06 + focus * 0.16) * (1 - fold),
         5,
         safeDelta
       );
@@ -597,7 +599,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
     if (inlay.current) {
       inlay.current.material.opacity = THREE.MathUtils.damp(
         inlay.current.material.opacity,
-        hovered ? 0.8 : 0.5 + focus * 0.24,
+        (hovered ? 0.8 : 0.5 + focus * 0.24) * (1 - fold),
         5,
         safeDelta
       );
@@ -718,7 +720,7 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     if (group.current) {
       const intro = smoothstep(0.05, 2.2, state.clock.elapsedTime);
       const aspect = state.size.width / state.size.height;
-      const homeScale = mobile ? Math.min(.83, aspect * .82) : .82 + intro * .095 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
+      const homeScale = mobile ? Math.min(.83, aspect * .755) : .82 + intro * .095 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
       const targetScale = THREE.MathUtils.lerp(homeScale, .82, motion.fold);
       const nextScale = THREE.MathUtils.damp(group.current.scale.x, targetScale, mobile ? 10 : 3.2, safeDelta);
       group.current.scale.setScalar(nextScale);
@@ -760,14 +762,15 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
         </group>
 
         {artworks.map((art, i) => (
+          <Suspense key={art.id} fallback={null}>
           <MemoizedArtworkPanel
-            key={art.id}
             index={i}
             count={artworks.length}
             art={art}
             motionRef={motionRef}
             onSelect={onSelect}
           />
+          </Suspense>
         ))}
       </group>
 

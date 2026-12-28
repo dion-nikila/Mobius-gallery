@@ -1,6 +1,6 @@
 # The Chinese Satellite Archive
 
-Dion’s illustration portfolio and commission studio. The home page opens on the full-screen 3D Möbius gallery. Mobile devices and browsers without WebGL use the original interactive SVG strip. Buyers can request a commission or ask about an existing piece directly on the site.
+Dion’s illustration portfolio and commission studio. The home page opens on the full-screen 3D Möbius gallery. Phones and desktops share the WebGL scene. Reduced motion and unavailable WebGL use a lightweight fallback. Vite generates cropped WebP panel textures in src/generated-panels at build time. Buyers can request a commission or ask about an existing piece directly on the site.
 
 ## Run and build
 
@@ -27,7 +27,7 @@ For existing pieces, confirm availability, format, rights, shipping, and price i
 Open [Studio](https://chinesesatellite.art/#/studio) and choose **Sign in with GitHub**. Use the repository owner’s `dion-nikila` account. Studio maintains a time-limited session in a secure, encrypted cookie. The **Use a GitHub token instead** section remains available while sign-in is being configured.
 
 1. Choose **Add artwork**, attach a JPG, PNG, WebP, or AVIF, and enter a title. Optionally add year, medium, availability, a viewer note, and an image description.
-2. Use **Hide** or **Show** next to a piece in the catalogue to control its visibility across the site. The **Hidden** filter lists pieces you can restore. Use **Move to top**, **Move earlier**, and **Move later** to set the gallery order. The landing gallery uses the first 16 visible pieces, and About gives priority to the first four visible pieces marked **Feature on About**.
+2. Use **Hide** or **Show** next to a piece in the catalogue to control its visibility across the site. The **Hidden** filter lists pieces you can restore. Use **Move to top**, **Move earlier**, and **Move later** to set the gallery order. The gallery uses the visible pieces in catalogue order.
 3. Select **Review changes** to see which pieces will be added, updated, hidden, or restored. Then choose **Publish changes** to send the batch to GitHub. Studio shows the Vercel deployment status and links to the commit. Draft changes last while Studio stays open.
 
 Uploads are resized to a web image and a thumbnail. Keep your full-resolution masters separately. Hiding a piece removes it from the site’s catalogue while its files remain in the public repository. Git history keeps previous images and details. To undo a release, revert its commit in Git or roll back the Vercel deployment. When two sessions change the catalogue, the second one must reload and review the updated artwork before publishing.

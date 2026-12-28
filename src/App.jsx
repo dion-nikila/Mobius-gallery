@@ -1,3 +1,4 @@
+import { preload } from 'react-dom';
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
 import CommissionPage from "./CommissionPage";
@@ -695,6 +696,9 @@ function HomePage({ onSelect, page, position, move, paused }) {
   const showFallback = useCallback(() => setFailed(true), []);
   const use3D = canUseWebGL && !failed;
   const ready = use3D && activeIndex !== null;
+  if (use3D) {
+    for (const art of landingArtworks) preload(art.panel, { as: "image", crossOrigin: "anonymous" });
+  }
 
   function navigate(path) {
     window.location.assign(`#${path}`);
