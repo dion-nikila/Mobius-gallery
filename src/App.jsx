@@ -1,16 +1,17 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
 import CommissionPage from "./CommissionPage";
-import { artworks, aboutArtworks } from "./artworks.js";
+import { artworks } from "./artworks.js";
 import { resolveArtworkReference } from "./catalog.js";
 import { commissionLink, CONTACT_EMAIL, INSTAGRAM_URL, WHATSAPP_NUMBER, WHATSAPP_URL } from "./commissions";
 
 const TAU = Math.PI * 2;
-const landingArtworks = artworks.slice(0, 16);
+const landingArtworks = artworks;
 const landingTitle = "sycophantic, prophetic, socratic junkie wannabe";
-const DesktopGallery = lazy(() => import("./DesktopGallery"));
+const MobiusGallery = lazy(() => import("./DesktopGallery"));
 const StudioPage = lazy(() => import("./StudioPage"));
 
+const privacy = { path: "/privacy", label: "Privacy & artwork use" };
 const routes = [
   { path: "/", label: "Home" },
   { path: "/work", label: "Browse art" },
@@ -27,7 +28,7 @@ function readLocation() {
   const isContact = path === "/contact";
 
   return {
-    path: path === "/studio" ? "/studio" : isContact ? "/commissions" : routes.find((route) => route.path === path)?.path ?? "/",
+    path: path === "/studio" || path === privacy.path ? path : isContact ? "/commissions" : routes.find((route) => route.path === path)?.path ?? "/",
     type: isContact ? "general" : params.get("type"),
     isContact,
     reference: params.get("reference"),
@@ -83,15 +84,14 @@ function ArtworkImage({ art }) {
         onError={() => setImageState("unavailable")}
       />
       {imageState === "unavailable" && (
-        <p role="status" className="absolute inset-x-0 bottom-0 bg-black/80 px-3 py-2 text-center text-xs text-white/80">Showing the artwork preview.</p>
+        <p role="status" className="viewer-image-status">Showing the artwork preview.</p>
       )}
     </div>
   );
 }
 
 function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
-  const index = artworks.indexOf(art);
-  const nearby = [-1, 1].map((direction) => ({ piece: artworks[mod(index + direction, artworks.length)], direction }));
+  const swipe = useRef(null);
   const dialogRef = useRef(null);
   const isOpen = Boolean(art);
 
@@ -138,7 +138,7 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
     <AnimatePresence>
       {art && (
         <motion.div
-          className="fixed inset-0 z-40 flex items-center justify-center bg-black/85 p-2 backdrop-blur-xl sm:p-5"
+          className="viewer-backdrop"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
@@ -150,60 +150,59 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="artwork-title"
-            className="archive-dialog artwork-viewer"
+            className="artwork-viewer"
             initial={{ scale: 0.97, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             exit={{ scale: 0.97, opacity: 0 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="exhibit-toolbar">
-              <button type="button" aria-label="Close artwork detail" onClick={onClose} className="viewer-control">×</button>
-            </div>
+            <button type="button" aria-label="Close artwork detail" onClick={onClose} className="icon-button viewer-control">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="m6 6 12 12M18 6 6 18" />
+              </svg>
+            </button>
 
-            <div className="viewer-image-panel">
-              <img className="viewer-image-glow" src={art.thumbnail} alt="" aria-hidden="true" />
-              <ArtworkImage key={art.image} art={art} />
-            </div>
-
-            <div className="viewer-details">
-              <div>
-                <h2 id="artwork-title" className="exhibit-title" aria-live="polite">{art.title}</h2>
-                <dl className="artwork-facts">
-                  {art.year && <div><dt>Year</dt><dd>{art.year}</dd></div>}
-                  {art.medium && <div><dt>Medium</dt><dd>{art.medium}</dd></div>}
-                  {art.availability === "available" && <div><dt>Availability</dt><dd>Available</dd></div>}
-                  {art.availability === "unavailable" && <div><dt>Availability</dt><dd>Unavailable</dd></div>}
-                </dl>
-                {art.description && <p className="mt-4 text-sm leading-6 text-sky-100/80">{art.description}</p>}
-                <a href={art.image} target="_blank" rel="noopener noreferrer" className="viewer-image-link">Open full-resolution image</a>
+            <div className="viewer-scroll">
+              <div className="viewer-image-panel"
+                onTouchStart={e => { swipe.current = e.touches.length === 1 ? e.touches[0] : null; }}
+                onTouchCancel={() => { swipe.current = null; }}
+                onTouchEnd={e => {
+                  const origin = swipe.current;
+                  swipe.current = null;
+                  if (!origin || window.visualViewport?.scale > 1) return;
+                  const dx = e.changedTouches[0].clientX - origin.clientX;
+                  const dy = e.changedTouches[0].clientY - origin.clientY;
+                  if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.5)) onNavigate(dx < 0 ? 1 : -1);
+                }}>
+                <img className="viewer-image-glow" src={art.thumbnail} alt="" aria-hidden="true" />
+                <ArtworkImage key={art.image} art={art} />
               </div>
 
-              <div className="viewer-footer">
-                <div className="viewer-actions">
-                  <a href={commissionLink("portrait", art.id)}
-                    onClick={(event) => {
-                      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onInquire();
-                    }} className="viewer-primary">
-                    Commission in this style
-                  </a>
-                  {art.availability !== "unavailable" && <a href={commissionLink("artwork", art.id)}
-                    onClick={(event) => {
-                      if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onInquire();
-                    }} className="viewer-secondary">
-                    Ask to buy
-                  </a>}
+              <div className="viewer-details">
+                <div className="viewer-content">
+                  <h2 id="artwork-title" aria-live="polite">{art.title}</h2>
+                  <p className="viewer-medium">{[art.year, art.medium, art.availability === "unavailable" && "Unavailable"].filter(Boolean).join(" · ")}</p>
+                  {art.description && <p className="viewer-description">{art.description}</p>}
+                  <a href={art.image} target="_blank" rel="noopener noreferrer" className="text-link text-small">Full resolution ↗</a>
+                  <div className="viewer-actions">
+                    <a href={commissionLink("portrait", art.id)}
+                      onClick={(event) => {
+                        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onInquire();
+                      }} className="text-link">
+                      Commission in this style
+                    </a>
+                    {art.availability !== "unavailable" && <a href={commissionLink("artwork", art.id)}
+                      onClick={(event) => {
+                        if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onInquire();
+                      }} className="text-link">
+                      Ask to buy
+                    </a>}
+                  </div>
                 </div>
+
                 <div className="viewer-film" role="group" aria-label="Browse nearby artwork">
-                  {nearby.map(({ piece, direction }) => (
-                    <button key={direction} type="button" onClick={() => onNavigate(direction)}>
-                      <img src={piece.thumbnail} alt="" />
-                      <span>
-                        <small>{direction < 0 ? "Previous" : "Next"}</small>
-                        <span>{piece.title}</span>
-                      </span>
-                    </button>
-                  ))}
+                  <ArtworkArrows move={onNavigate} />
                 </div>
               </div>
             </div>
@@ -214,45 +213,36 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
   );
 }
 
-function GridGallery({ artworksToShow, onSelect }) {
-  return (
-    <div className="archive-grid mt-6 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-4">
-      {artworksToShow.map((art) => (
-        <article key={art.id} className="archive-tile flex min-w-0 flex-col">
-          <button type="button" onClick={() => onSelect(art)} className="group block w-full text-left">
-            <div className="overflow-hidden">
-              <img src={art.thumbnail} alt="" loading="lazy" decoding="async"
-                className="w-full bg-[#070c15] object-cover transition duration-300 group-hover:scale-105" />
-            </div>
-            <h2 className="break-words px-3 py-3 text-sm font-semibold leading-snug text-white sm:px-5 sm:text-xl">{art.title}</h2>
-          </button>
-          {art.year && <p className="px-3 text-sm text-sky-100/70 sm:px-5">{art.year}</p>}
-          {art.availability !== "unavailable" && <a href={commissionLink("artwork", art.id)} aria-label={`Ask to buy ${art.title}`} className="mt-auto inline-flex min-h-11 items-center self-start px-3 text-sm text-sky-100/85 underline underline-offset-4 sm:px-5">Ask to buy</a>}
-        </article>
-      ))}
-    </div>
-  );
-}
+const siteIcons = {
+  expand: <path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5" />,
+  instagram: (
+    <>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="0.75" fill="currentColor" stroke="none" />
+    </>
+  ),
+  whatsapp: (
+    <>
+      <path d="M20.8 11.8A8.8 8.8 0 0 1 8 19.7L3 21l1.3-4.8a8.8 8.8 0 1 1 16.5-4.4Z" />
+      <path d="m9.5 7.7 1.2 2.5-1 1.1a6.8 6.8 0 0 0 3 3l1.1-1 2.5 1.2v1.3c-3.5 1.6-9.7-4.6-8.1-8.1h1.3Z" />
+    </>
+  ),
+  email: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="m4 7 8 6 8-6" />
+    </>
+  ),
+  phone: <path d="M7 3H4.5C3.7 3 3 3.7 3 4.5A16.5 16.5 0 0 0 19.5 21c.8 0 1.5-.7 1.5-1.5V17l-5-2-1.6 2a13 13 0 0 1-7.4-7.4L9 8 7 3Z" />,
+};
 
-function PageShell({ eyebrow, title, intro, children, aside }) {
+function SiteIcon({ name, className }) {
   return (
-    <section className="archive-page relative min-h-screen px-5 pb-20 pt-28 md:pb-24 md:pt-32">
-      <div className="mx-auto max-w-7xl">
-        <div className="archive-heading grid gap-5 pb-8 lg:grid-cols-[1fr_0.65fr] lg:items-end">
-          <div>
-            <div className="text-xs uppercase tracking-[0.34em] text-sky-100/42">{eyebrow}</div>
-            <h1 className="archive-title mt-4 max-w-4xl">
-              {title}
-            </h1>
-          </div>
-          <div className="max-w-xl text-base leading-7 text-sky-100/62 lg:justify-self-end">
-            <p>{intro}</p>
-            {aside}
-          </div>
-        </div>
-        {children}
-      </div>
-    </section>
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {siteIcons[name]}
+    </svg>
   );
 }
 
@@ -340,8 +330,21 @@ function createMobileMobiusVisual() {
   };
 }
 
-function ArcCarousel({ artworks, navigate, onSelect }) {
-  const [activeIndex, setActiveIndex] = useState(0);
+function ArtworkArrows({ move }) {
+  return <div className="plate-controls">
+    {[-1, 1].map(dir => <button key={dir} type="button" onClick={() => move(dir)}
+      aria-label={dir < 0 ? "Previous artwork" : "Next artwork"}>
+      <PrintArrow reverse={dir < 0} />
+    </button>)}
+  </div>;
+}
+
+function PrintArrow({ reverse }) {
+  return <svg viewBox="0 0 44 16" width="38" fill="none" stroke="currentColor" style={{transform: reverse ? "scaleX(-1)" : ""}}><path d="M1 8H42L34 1M42 8L34 15"/></svg>;
+}
+
+function ArcCarousel({ artworks, navigate, onSelect, inner, spin, position, move }) {
+  const activeIndex = mod(position, artworks.length);
   const touchRef = useRef({ active: false, startX: 0, startY: 0 });
   const pointerRef = useRef({ active: false, startX: 0, startY: 0 });
   const suppressClick = useRef(0);
@@ -361,18 +364,11 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
   const reduceMotion = useReducedMotion();
   const mobileMobius = useMemo(() => createMobileMobiusVisual(), []);
 
-  const advance = useCallback((direction) => {
-    if (count === 0) return;
-    setActiveIndex((index) => mod(index + direction, count));
-  }, [count]);
+  const advance = inner ? () => {} : move;
+  if (!count) return null;
 
-  if (count === 0) return null;
-
-  const visiblePositions = [-3, -2, -1, 0, 1, 2, 3];
   const activeArtwork = artworks[activeIndex];
-  const dotWindow = Math.min(9, count);
-  const dotStart = activeIndex - Math.floor(dotWindow / 2);
-  const dotIndices = Array.from({ length: dotWindow }, (_, index) => mod(dotStart + index, count));
+  const dotIndices = artworks.map((_, index) => index);
   const cardStyles = {
     "-3": { angle: 28, width: 78, height: 106, opacity: 0.24, zIndex: 2, x: -186, top: 292 },
     "-2": { angle: -24, width: 96, height: 130, opacity: 0.44, zIndex: 3, x: -146, top: 172 },
@@ -385,10 +381,12 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
 
   return (
     <div
-      className="mobile-gallery relative overflow-x-clip bg-[#02040a] px-5 text-white outline-none"
-      tabIndex={0}
+      className="mobile-gallery relative overflow-x-clip bg-[#02040a] px-5 text-white"
+      tabIndex={inner ? -1 : 0}
+      data-open={inner}
       aria-label="Artwork carousel"
       onKeyDown={(event) => {
+        if (inner) return;
         if (event.key === "ArrowRight") advance(1);
         if (event.key === "ArrowLeft") advance(-1);
       }}
@@ -429,15 +427,6 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
         pointerRef.current.active = false;
       }}
     >
-      <style>
-        {`
-          @keyframes mobile-card-float {
-            0%, 100% { filter: brightness(0.98) drop-shadow(0 16px 28px rgba(56,189,248,0.08)); }
-            50% { filter: brightness(1.1) drop-shadow(0 24px 42px rgba(125,211,252,0.18)); }
-          }
-        `}
-      </style>
-
       <div ref={stageRef} className="mobile-gallery-stage">
         <div className="mobile-gallery-scene" style={{ "--scene-scale": stageScale }}>
         <div className="pointer-events-none absolute left-1/2 top-[112px] h-72 w-[124vw] max-w-[560px] -translate-x-1/2 rounded-[50%] bg-[radial-gradient(ellipse_at_center,rgba(137,195,230,0.07),rgba(56,84,105,0.034)_38%,transparent_72%)] blur-2xl" />
@@ -521,7 +510,7 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
               />
             ))}
 
-            {!reduceMotion && [
+            {!inner && !reduceMotion && [
               [mobileMobius.beadOuterPath, "21s", "0s", 3],
               [mobileMobius.beadOuterPath, "21s", "-10.5s", 2],
               [mobileMobius.beadInnerPath, "24s", "-5s", 2.4],
@@ -535,53 +524,45 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
           </g>
         </svg>
 
-        <div className="absolute left-1/2 top-0 h-full w-0 -translate-x-1/2">
-          {visiblePositions.map((position) => {
-            const art = artworks[mod(activeIndex + position, count)];
-            const style = cardStyles[position];
-
-            return (
-              <button
-                type="button"
-                key={`${art.id}-${position}`}
-                aria-label={`Open ${art.title}`}
-                onClick={() => {
-                  if (performance.now() >= suppressClick.current) onSelect(art);
-                }}
-                className="absolute block overflow-hidden rounded-md bg-black p-0 shadow-[0_18px_42px_rgba(0,0,0,0.42)]"
-                style={{
-                  width: style.width,
-                  height: style.height,
-                  left: -style.width / 2,
-                  top: style.top,
-                  opacity: style.opacity,
-                  zIndex: style.zIndex,
-                  transformOrigin: "bottom center",
-                  transform: `translateX(${style.x}px) rotate(${style.angle}deg)`,
-                  transition:
-                    "transform 0.35s cubic-bezier(0.25,0.46,0.45,0.94), opacity 0.35s ease, width 0.35s ease, height 0.35s ease, box-shadow 0.35s ease",
-                  border: position === 0 ? "1px solid rgba(255,255,255,0.62)" : "1px solid rgba(255,255,255,0.08)",
-                  boxShadow:
-                    position === 0
-                      ? "0 28px 72px rgba(0,0,0,0.72), 0 0 0 1px rgba(180,220,240,0.14), 0 0 52px rgba(125,211,252,0.18)"
-                      : "0 18px 42px rgba(0,0,0,0.42)",
-                  animation: position === 0 ? "mobile-card-float 3.8s ease-in-out infinite" : undefined,
-                }}
-              >
-                <img
-                  src={art.thumbnail}
-                  alt={art.title}
-                  draggable="false"
-                  className="h-full w-full select-none bg-black object-contain"
-                />
-              </button>
-            );
-          })}
-        </div>
-
         </div>
       </div>
 
+      <div className="mobile-prints">
+        {artworks.map((art, i) => {
+          const offset = mod(i - activeIndex + Math.floor(count / 2), count) - Math.floor(count / 2);
+          const card = cardStyles[offset] ?? cardStyles[Math.sign(offset) * 3];
+          const hidden = !inner && !cardStyles[offset];
+          const angle = TAU * (i + .5) / count + spin;
+          const x = Math.sin(angle);
+          const y = Math.cos(angle);
+          // Keep each print mounted. Its centre moves from the projected
+          // strip to the ellipse while the paper rolls on its own axis.
+          const pose = inner ? {
+            left: 50 + 40 * x + 2 * y + "%",
+            top: 50 - 42 * y + 1.3 * x + "%",
+            transform: `translate(-50%, -50%) perspective(500px) matrix(${y},${x},${-x},${y},0,0) rotateX(${-28 + 23*x}deg) scale(${1 - .13*y})`,
+          } : {
+            left: `calc(50% + ${card.x * stageScale}px)`,
+            top: (card.top + card.height / 2) * stageScale,
+            width: card.width * stageScale,
+            height: card.height * stageScale,
+            transform: `translate(-50%, -50%) perspective(500px) rotate(${card.angle}deg) rotateX(0deg)`,
+            opacity: hidden ? 0 : card.opacity,
+            zIndex: card.zIndex,
+          };
+          return <button type="button" key={art.id} aria-label={art.title}
+            inert={hidden} className="mobile-print"
+            onClick={() => { if (performance.now() >= suppressClick.current) onSelect(art); }}
+            style={{ ...pose, "--phase": -i * 1.71 + "s", "--lag": Math.abs(offset) * 24 + "ms" }}>
+            <img src={art.thumbnail} alt="" draggable="false" />
+          </button>;
+        })}
+      </div>
+
+      <AnimatePresence initial={false}>
+      {!inner && <motion.div className="mobile-caption"
+        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+        transition={{ duration: .24 }}>
       <div className="relative z-20 text-center">
         <div className="mx-auto flex max-w-sm items-center justify-center gap-4">
           <button
@@ -590,7 +571,7 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
             onClick={() => advance(-1)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.035] text-3xl leading-none text-white/70 transition hover:border-white/28 hover:text-white"
           >
-            ‹
+            <PrintArrow reverse />
           </button>
 
           <h2 className="mobile-gallery-title min-w-0 flex-1 text-base font-bold leading-tight text-white">{activeArtwork.title}</h2>
@@ -601,11 +582,11 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
             onClick={() => advance(1)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.035] text-3xl leading-none text-white/70 transition hover:border-white/28 hover:text-white"
           >
-            ›
+            <PrintArrow />
           </button>
         </div>
         <div className="mt-2 text-[11px] uppercase tracking-[0.12em] text-white/30">
-          Möbius archive
+
         </div>
 
         <div className="mt-4 flex items-center justify-center gap-1.5" aria-hidden="true">
@@ -614,9 +595,8 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
               key={index}
               className="block transition-all duration-300"
               style={{
-                width: index === activeIndex ? 16 : 4,
-                height: 4,
-                borderRadius: index === activeIndex ? 2 : "50%",
+                width: 1,
+                height: index === activeIndex ? 13 : 5,
                 background: index === activeIndex ? "#ffffff" : "rgba(255,255,255,0.2)",
               }}
             />
@@ -645,6 +625,8 @@ function ArcCarousel({ artworks, navigate, onSelect }) {
           </button>
         </div>
       </div>
+      </motion.div>}
+      </AnimatePresence>
     </div>
   );
 }
@@ -696,14 +678,18 @@ function DesktopGalleryPreview({ onSelect }) {
   );
 }
 
-function HomePage({ onSelect }) {
+function HomePage({ onSelect, page, position, move, paused }) {
   const isMobile = useSyncExternalStore(subscribeToViewport, getIsMobile);
   const isVisible = useDocumentVisibility();
   const reduceMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(null);
   const [failed, setFailed] = useState(false);
-  const canUseWebGL = useMemo(() => !isMobile && !reduceMotion && supportsWebGL(), [isMobile, reduceMotion]);
+  const canUseWebGL = useMemo(() => !reduceMotion && supportsWebGL(), [reduceMotion]);
   const motionRef = useRef({ progress: 0, velocity: 0 });
+  const inner = page !== "/";
+  const browsing = page === "/work";
+  const turn = ["/", "/about", "/contact", "/commissions", "/work", "/privacy"].indexOf(page);
+  const spin = browsing ? -(position + .5) * TAU / landingArtworks.length : turn * .43;
   const drag = useRef(null);
 
   const showFallback = useCallback(() => setFailed(true), []);
@@ -715,9 +701,21 @@ function HomePage({ onSelect }) {
   }
 
   return (
-    <section className="relative min-h-svh overflow-x-clip md:min-h-[max(100svh,680px)]" aria-label="Möbius artwork gallery">
-      {isMobile && <ArcCarousel artworks={landingArtworks} onSelect={onSelect} navigate={navigate} />}
-      {!isMobile && !use3D && <DesktopGalleryPreview onSelect={onSelect} />}
+    <section className={inner ? "landing-page orbit-stage" : "landing-page relative min-h-svh overflow-x-clip md:min-h-[max(100svh,680px)]"} data-browsing={browsing} aria-label="Möbius artwork gallery">
+      {inner && !isMobile && !use3D && (
+        <div className="paper-ring">
+          {landingArtworks.map((art, i) => {
+            const angle = TAU * (i + .5) / landingArtworks.length + spin;
+            return <button type="button" key={art.id} aria-label={art.title} onClick={() => onSelect(art)} style={{
+              left: 50 + 40 * Math.sin(angle) + "%",
+              top: 50 - 42 * Math.cos(angle) + "%",
+              transform: `translate(-50%,-50%) rotate(${angle}rad) perspective(400px) rotateX(-32deg)`
+            }}><img alt="" src={art.thumbnail} /></button>;
+          })}
+        </div>
+      )}
+      {isMobile && !use3D && <ArcCarousel inner={inner} spin={spin} position={position} move={move} artworks={landingArtworks} onSelect={onSelect} navigate={navigate} />}
+      {!inner && !isMobile && !use3D && <DesktopGalleryPreview onSelect={onSelect} />}
       {use3D && !ready && (
         <div className="desktop-gallery-loading" role="status" aria-label="Loading gallery">
           <MobiusMark animated />
@@ -729,6 +727,7 @@ function HomePage({ onSelect }) {
           data-gallery="3d"
           className={`desktop-gallery-canvas absolute inset-0 transition-opacity duration-500 ${ready ? "opacity-100" : "pointer-events-none opacity-0"}`}
           onWheel={(event) => {
+            if (inner) return;
             motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity + event.deltaY * 0.00128));
           }}
           onPointerDown={(event) => {
@@ -741,24 +740,36 @@ function HomePage({ onSelect }) {
             if (!current || (event.buttons & 1) === 0) return;
             if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 8) return;
             const delta = event.clientX - current.lastX;
-            motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity - delta * 0.007));
+            if (inner) return;
+            if (isMobile) {
+              motionRef.current.progress -= delta * Math.PI / event.currentTarget.clientWidth;
+              motionRef.current.velocity = Math.max(-2, Math.min(2, -delta * .12));
+            } else {
+              motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity - delta * .007));
+            }
             current.lastX = event.clientX;
           }}
-          onPointerUp={() => { drag.current = null; }}
+          onPointerUp={event => {
+            const current = drag.current;
+            drag.current = null;
+            if (!current || !browsing) return;
+            const dx = event.clientX - current.startX;
+            if (Math.abs(dx) > Math.max(35, Math.abs(event.clientY - current.startY))) move(dx < 0 ? 1 : -1);
+          }}
           onPointerLeave={() => { drag.current = null; }}
           onPointerCancel={() => { drag.current = null; }}
         >
           <GalleryBoundary onFailure={showFallback}>
             <Suspense fallback={null}>
-              <DesktopGallery artworks={landingArtworks} isVisible={isVisible} motionRef={motionRef} onSelect={onSelect} onProgress={setActiveIndex} onFailure={showFallback} />
+              <MobiusGallery mobile={isMobile} spin={spin} turn={turn} artworks={landingArtworks} isVisible={isVisible && !paused} motionRef={motionRef} onSelect={onSelect} onProgress={setActiveIndex} onFailure={showFallback} />
             </Suspense>
           </GalleryBoundary>
         </div>
       )}
 
-      {ready && (
+      {ready && !inner && (
         <>
-          <div className="pointer-events-none absolute left-1/2 top-[55%] -translate-x-1/2 text-center">
+          <div className="pointer-events-none hidden md:block absolute left-1/2 top-[55%] -translate-x-1/2 text-center">
             <div className="flex items-center gap-1.5" aria-hidden="true">
               {landingArtworks.map((art, index) => (
                 <span key={art.id} className={`h-1 rounded-full transition-all ${index === activeIndex ? "w-7 bg-sky-100/80" : "w-1.5 bg-sky-100/22"}`} />
@@ -766,7 +777,7 @@ function HomePage({ onSelect }) {
             </div>
           </div>
 
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-8 md:px-10 md:pb-10">
+          <div className="landing-copy pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-8 md:px-10 md:pb-10">
             <h1 className="max-w-3xl text-3xl font-semibold leading-[1.08] tracking-tight text-white md:text-5xl">{landingTitle}</h1>
             <div className="pointer-events-auto mt-2 flex w-fit flex-wrap gap-x-5">
               <a href="#/work" className="landing-link">Browse art</a>
@@ -779,57 +790,65 @@ function HomePage({ onSelect }) {
   );
 }
 
-function WorkPage({ onSelect }) {
+function WorkPage({ onSelect, position, move, blocked }) {
+  const index = mod(position, artworks.length);
+  const art = artworks[index];
+  const start = useRef(null);
+  useEffect(() => {
+    if (blocked) return;
+    function keys(event) {
+      if (event.altKey || event.metaKey || event.ctrlKey) return;
+      if (event.key === "ArrowLeft") move(-1);
+      if (event.key === "ArrowRight") move(1);
+    }
+    window.addEventListener("keydown", keys);
+    return () => window.removeEventListener("keydown", keys);
+  }, [blocked, move]);
+
   return (
-    <PageShell
-      eyebrow="The Chinese Satellite Archive"
-      title="The archive"
-      intro="Explore the drawings, or ask about an original or a print."
-      aside={
-        <a href={commissionLink()} className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-sky-100 underline underline-offset-4">Commission a piece</a>
-      }
-    >
-      <GridGallery artworksToShow={artworks} onSelect={onSelect} />
-    </PageShell>
+    <section className="folio" aria-label="Artwork archive">
+      <div className="print-view">
+        <button className="print" onClick={() => onSelect(art)} aria-label={`Enlarge ${art.title}`}
+          onTouchStart={e => { start.current = e.touches[0].clientX; }}
+          onTouchEnd={e => {
+            const dx = e.changedTouches[0].clientX - start.current;
+            if (Math.abs(dx) > 40) move(dx > 0 ? -1 : 1);
+          }}>
+          <AnimatePresence initial={false}>
+            <motion.img key={art.id} alt="" src={art.thumbnail}
+              initial={{ opacity: 0, rotateY: -42, x: "12%" }}
+              animate={{ opacity: 1, rotateY: 0, x: 0 }}
+              exit={{ opacity: 0, rotateY: 42, x: "-12%" }}
+              transition={{ duration: .48, ease: [.2,.75,.2,1] }} />
+          </AnimatePresence>
+
+        </button>
+        <div className="plate">
+          <div className="plate-description" aria-live="polite" aria-atomic="true">
+            <h1 data-long={art.title.length > 22}>
+              <button type="button" onClick={() => onSelect(art)}>{art.title}</button>
+            </h1>
+          </div>
+          <ArtworkArrows move={move} />
+        </div>
+      </div>
+    </section>
   );
 }
 
-function AboutArtwork({ art, onSelect }) {
-
+function AboutPage() {
   return (
-    <button type="button" className="about-art" onClick={() => onSelect(art)} aria-label={`View ${art.title}`}>
-      <img src={art.thumbnail} alt="" decoding="async" />
-      <span>{art.title}</span>
-    </button>
-  );
-}
-
-function AboutPage({ onSelect }) {
-  return (
-    <section className="about-page">
-      <div className="about-inner">
+    <section className="about-page page-section">
+      <div className="container">
         <div className="about-hero">
           <div className="about-essay">
-            <h1 className="about-headline">I'm Dion,<br /> I draw things</h1>
-            <div className="about-copy">
-              <p>I’m drawn to the details that make a pose recognizable, like the angle of a shoulder or the space between an arm and the torso. I work in acrylic on canvas and in watercolor and fineliner in my sketchbooks.</p>
-              <p>I built the gallery around a Möbius strip so the drawings have no obvious first or last. Follow one of the off-center lights and it takes two laps to get back where it started.</p>
+            <h1>Hellooo, I'm dion.</h1>
+            <div className="about-copy text-lead">
+              <p>I've been drawing my entire life, but in 2026 I decided that it's time for me to put myself out there. I am based in Sri Lanka and I'm trying to make a name for myself while doing the one thing I've genuinely been in love with my whole life. Whoever you are reading this, I hope you love doing your thing just as much as I love doing mine &lt;3.</p>
+              <p>Pls don't hesitate to reach out to me through <a href="#/contact" className="text-link">this site</a>, or <a href={INSTAGRAM_URL} className="text-link">my socials</a>, if you want to talk to me about anything, from the process, finding inspiration, staying consistent to just maybe even just talking about Jojos or just talking at all.</p>
+              <p>This whole site is actually a jojo reference lol.</p>
             </div>
           </div>
-          <div className="about-feature">
-            <AboutArtwork art={aboutArtworks[0]} onSelect={onSelect} />
-          </div>
-        </div>
-
-        {aboutArtworks.length > 1 && (
-          <div className="about-studies">
-            {aboutArtworks.slice(1).map((art) => <AboutArtwork key={art.id} art={art} onSelect={onSelect} />)}
-          </div>
-        )}
-
-        <div className="about-invitation">
-          <h2>Don't be a stranger.</h2>
-          <p>I make portraits, character art, covers, and posters. If you have a piece in mind, <a href="#/contact">send me a note</a>.</p>
         </div>
       </div>
     </section>
@@ -854,23 +873,59 @@ function MobiusMark({ animated = false }) {
   );
 }
 
+const footerContacts = [
+  { label: "Instagram", href: INSTAGRAM_URL, icon: "instagram" },
+  { label: "WhatsApp", href: WHATSAPP_URL, icon: "whatsapp" },
+  { label: "Email", href: `mailto:${CONTACT_EMAIL}`, icon: "email" },
+  { label: "Call +94 76 770 2100", href: `tel:+${WHATSAPP_NUMBER}`, icon: "phone" },
+];
+
+function PrivacyPage() {
+  return <section className="page-section policies">
+    <div className="policy-heading">
+      <h1>Privacy &amp; cookies</h1>
+      <article>
+      <details name="policy"><summary>Visiting the archive</summary>
+      <p>I’m Dion, an artist in Sri Lanka. The public gallery uses no analytics or advertising cookies. Like any web request, loading a page sends your IP address and browser details to the host, which may keep technical logs.</p>
+      <p>Private Studio sign-in uses two secure cookies. The GitHub sign-in check lasts up to ten minutes and the Studio session lasts up to seven hours. You can clear them in your browser to end the session on this device.</p>
+      </details>
+      <details name="policy"><summary>Sending a note</summary>
+      <p>When you submit a form, <a className="text-link" href="https://formsubmit.co/">FormSubmit</a> forwards your email address, message, request type and any selected artwork title to my Gmail inbox. I use these details to reply, prepare quotes and manage agreed work. Please leave out payment details and sensitive information.</p>
+      <p>Messages may remain in my inbox and service providers’ records. Providers may process data outside your country. Instagram and WhatsApp apply their own privacy policies when you follow their links.</p>
+      <p>For questions or to request a copy, correction or deletion of your information, email <a className="text-link" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> from the address you used.</p>
+      </details>
+      <details name="policy"><summary>Artwork &amp; commissions</summary>
+      <p>Please ask before reproducing, selling or publishing my work. For commercial use, tell me where and how you’d like to use the piece.</p>
+      <p>An inquiry doesn’t place an order or take payment. Confirm the price, usage rights, revisions, delivery and cancellation arrangements with me in writing before committing.</p>
+      </details>
+      </article>
+      <a className="text-link" href={`mailto:${CONTACT_EMAIL}`}>Email Dion</a>
+    </div>
+  </section>;
+}
+
 function SiteFooter() {
   return (
     <footer className="site-footer">
-      <div className="footer-inner">
-        <div className="footer-top">
-          <a href="#/" className="footer-wordmark">The Chinese<br />Satellite Archive</a>
-          <MobiusMark />
+      <div className="container footer-bar">
+        <div className="footer-brand">
+          <a href="#/" className="footer-signature">
+            <MobiusMark />
+            <span className="footer-wordmark text-small">The Chinese Satellite Archive</span>
+          </a>
+          <p className="footer-credit text-small">© {new Date().getFullYear()} Dion · Sri Lanka <a className="text-link" href="#/privacy">Privacy &amp; artwork use</a></p>
         </div>
-        <div className="footer-bottom">
-          <p>© {new Date().getFullYear()} Dion · Sri Lanka</p>
-          <nav aria-label="Contact and socials">
-            <a href={INSTAGRAM_URL}>Instagram</a>
-            <a href={WHATSAPP_URL}>WhatsApp</a>
-            <a href={`mailto:${CONTACT_EMAIL}`}>Email</a>
-            <a href={`tel:+${WHATSAPP_NUMBER}`}>+94 76 770 2100</a>
-          </nav>
-        </div>
+        <nav className="footer-contact" aria-label="Contact and socials">
+          <ul>
+            {footerContacts.map(({ href, label, icon }) => (
+              <li key={href}>
+                <a href={href} className="footer-icon-link" aria-label={label} title={label}>
+                  <SiteIcon name={icon} className="footer-icon" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
       </div>
     </footer>
   );
@@ -880,8 +935,15 @@ export default function MobiusPortfolio() {
   const [location, setLocation] = useState(readLocation);
   const [modalArt, setModalArt] = useState(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [position, setPosition] = useState(0);
+  const move = useCallback(step => setPosition(current => current + step), []);
+  const selectPrint = useCallback(art => {
+    const step = mod(artworks.indexOf(art) - position, artworks.length);
+    if (!step) setModalArt(art);
+    else move(step > artworks.length / 2 ? step - artworks.length : step);
+  }, [position, move]);
   const isStudio = location.path === "/studio";
-  const activeRoute = routes.find((item) => item.path === location.path) ?? routes[0];
+  const activeRoute = location.path === privacy.path ? privacy : routes.find((item) => item.path === location.path) ?? routes[0];
   const inquiryArt = resolveArtworkReference(artworks, location.reference);
 
   useEffect(() => {
@@ -908,13 +970,14 @@ export default function MobiusPortfolio() {
   const closeModal = useCallback(() => setModalArt(null), []);
 
   const navigateModal = useCallback((direction) => {
+    if (location.path === "/work") move(direction);
     setModalArt((currentArt) => {
       if (!currentArt) return currentArt;
 
       const currentIndex = artworks.findIndex((art) => art.id === currentArt.id);
       return artworks[mod(currentIndex + direction, artworks.length)];
     });
-  }, []);
+  }, [location.path, move]);
 
   if (isStudio) {
     return <Suspense fallback={<div className="desktop-gallery-loading" role="status" aria-label="Loading studio"><MobiusMark animated /></div>}><StudioPage /></Suspense>;
@@ -922,7 +985,7 @@ export default function MobiusPortfolio() {
 
   return (
     <MotionConfig reducedMotion="user">
-    <div className="relative min-h-screen overflow-x-clip bg-[#02040a] text-white">
+    <div className="portfolio relative min-h-screen overflow-x-clip">
       <div className="pointer-events-none absolute inset-0 z-0 bg-[linear-gradient(180deg,rgba(5,10,18,0)_0%,rgba(5,10,18,0.36)_100%)]" />
 
       <div className="pointer-events-none absolute inset-0 z-0 opacity-[0.04] [background-image:linear-gradient(90deg,rgba(255,255,255,.7)_1px,transparent_1px)] [background-size:72px_72px]" />
@@ -930,32 +993,32 @@ export default function MobiusPortfolio() {
       <div className="pointer-events-none absolute inset-x-0 top-0 z-0 h-40 bg-gradient-to-b from-sky-200/10 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 z-0 h-28 bg-gradient-to-t from-sky-400/[0.045] to-transparent" />
 
-      <header className="fixed inset-x-0 top-0 z-30 border-b border-white/10 bg-[#02040a]/90 backdrop-blur-xl">
-        <div className="mx-auto flex min-h-[72px] max-w-[1600px] items-center justify-between gap-2 px-4 sm:gap-5 sm:px-6 md:px-8">
-          <a className="min-w-0 py-2" href="#/" onClick={() => setMenuOpen(false)}>
-            <div className="hidden text-[10px] uppercase tracking-[0.23em] text-sky-100/55 sm:block">Art by Dion</div>
-            <div className="text-sm leading-tight font-semibold tracking-tight text-white sm:text-xl">The Chinese Satellite Archive</div>
+      <header className="site-header">
+        <div className="container site-header-inner">
+          <a className="site-brand" href="#/" onClick={() => setMenuOpen(false)}>
+            <MobiusMark />
+            <div className="label">Art by Dion</div>
+            <div className="site-wordmark">The Chinese Satellite Archive</div>
           </a>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-8 text-sm text-sky-100/72 md:flex">
+          <nav aria-label="Main navigation" className="site-nav desktop-nav">
             {routes.slice(1).map((item) => (
               <a
                 key={item.path}
                 href={`#${item.path}`}
-                aria-current={activeRoute.path === item.path ? "page" : undefined}
-                className="inline-flex min-h-11 items-center transition hover:text-white aria-[current=page]:text-white"
+                aria-current={!location.isContact && activeRoute.path === item.path ? "page" : undefined}
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="header-actions">
             <a
               href="#/contact"
               onClick={() => setMenuOpen(false)}
               aria-current={location.isContact ? "page" : undefined}
-              className="inline-flex min-h-11 items-center rounded-full bg-sky-50 px-3 text-xs font-semibold text-[#07111b] transition hover:bg-white sm:px-4 sm:text-sm"
+              className="btn btn--primary"
             >
               Contact
             </a>
@@ -963,7 +1026,7 @@ export default function MobiusPortfolio() {
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
-              className="min-h-11 rounded-full border border-white/18 px-3 text-xs font-semibold text-sky-100/80 md:hidden"
+              className="btn btn--secondary menu-toggle"
               aria-expanded={menuOpen}
               aria-controls="mobile-navigation"
             >
@@ -978,20 +1041,19 @@ export default function MobiusPortfolio() {
           <motion.nav
             id="mobile-navigation"
             aria-label="Mobile navigation"
-            className="fixed inset-x-0 top-[72px] z-30 border-b border-white/10 bg-[#02040a] px-5 py-4 shadow-2xl md:hidden"
+            className="site-nav mobile-nav"
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
           >
-            <div className="grid divide-y divide-white/10">
+            <div className="container">
               {routes.map((item) => (
                 <a
                   key={item.path}
                   href={`#${item.path}`}
                   onClick={() => setMenuOpen(false)}
-                  aria-current={activeRoute.path === item.path ? "page" : undefined}
-                  className="flex min-h-11 items-center py-3 text-lg font-semibold text-sky-100/70 hover:text-white aria-[current=page]:text-white"
+                  aria-current={!location.isContact && activeRoute.path === item.path ? "page" : undefined}
                 >
                   {item.label}
                 </a>
@@ -1001,20 +1063,20 @@ export default function MobiusPortfolio() {
         )}
       </AnimatePresence>
 
-      <main className="relative">
+      <main className="relative" data-route={activeRoute.path}>
+        <HomePage paused={!!modalArt || menuOpen} move={move} position={position} onSelect={activeRoute.path === "/work" ? selectPrint : setModalArt} page={location.isContact ? "/contact" : activeRoute.path} />
         <AnimatePresence mode="wait">
           <motion.div
+            className="destination"
             key={location.isContact ? "/contact" : activeRoute.path}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            transition={{ duration: 0.28, ease: "easeOut" }}
+            transition={{ duration: 0.32, ease: "easeOut" }}
           >
-            {activeRoute.path === "/" && (
-              <HomePage onSelect={setModalArt} />
-            )}
-            {activeRoute.path === "/work" && <WorkPage onSelect={setModalArt} />}
-            {activeRoute.path === "/about" && <AboutPage onSelect={setModalArt} />}
+            {activeRoute === privacy && <PrivacyPage />}
+            {activeRoute.path === "/work" && <WorkPage onSelect={setModalArt} position={position} move={move} blocked={!!modalArt || menuOpen} />}
+            {activeRoute.path === "/about" && <AboutPage />}
             {activeRoute.path === "/commissions" && (
               <CommissionPage type={location.type} artwork={inquiryArt} isContact={location.isContact} />
             )}
@@ -1022,7 +1084,7 @@ export default function MobiusPortfolio() {
         </AnimatePresence>
       </main>
 
-      {activeRoute.path !== "/" && <SiteFooter />}
+      <SiteFooter />
 
       <ArtworkModal
         art={modalArt}

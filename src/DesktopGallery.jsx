@@ -134,7 +134,7 @@ function useArtworkTexture(image) {
     }
 
     nextTexture.colorSpace = THREE.SRGBColorSpace;
-    nextTexture.anisotropy = 12;
+    nextTexture.anisotropy = 4;
     nextTexture.wrapS = THREE.ClampToEdgeWrapping;
     nextTexture.wrapT = THREE.ClampToEdgeWrapping;
     nextTexture.needsUpdate = true;
@@ -147,8 +147,10 @@ function useArtworkTexture(image) {
   return texture;
 }
 
-function MobiusBand() {
-  const geometry = useMemo(() => createMobiusGeometry(), []);
+function MobiusBand({ mobile }) {
+  const geometry = useMemo(() => mobile
+    ? createMobiusGeometry(STRIP_RADIUS, STRIP_HALF_WIDTH, 176, 8)
+    : createMobiusGeometry(), [mobile]);
   const topEdge = useMemo(() => createLoopPoints(STRIP_HALF_WIDTH), []);
   const bottomEdge = useMemo(() => createLoopPoints(-STRIP_HALF_WIDTH), []);
   const centerLine = useMemo(() => createLoopPoints(0), []);
@@ -510,6 +512,41 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
       new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis)
     );
 
+    // Project an ellipse in camera space, then bring each print back into
+    // the moving strip's local coordinates so navigation can reverse mid-flight.
+    const fold = motion.fold || 0;
+    const phase = state.clock.elapsedTime * .32;
+    const swell = Math.sin(phase + base * 2);
+    const angle = base + (motion.spin ?? 0) + .082 * Math.sin(phase * .63) + .024 * swell;
+    if (fold > .0001) {
+      const depth = 7.6 + 1.15 * Math.cos(angle + .55);
+      const height = 2 * depth * Math.tan(THREE.MathUtils.degToRad(state.camera.fov / 2));
+      const aspect = state.size.width / state.size.height;
+      const orbit = new THREE.Vector3(
+        height * aspect * (.39 * Math.sin(angle) + .038 * Math.cos(angle)),
+        height * (.335 * Math.cos(angle) - .055 * Math.sin(angle) - .05), -depth
+      );
+      const parent = frame.current.parent;
+      cardCenter.lerp(parent.worldToLocal(state.camera.localToWorld(orbit)), fold);
+      const rotation = parent.getWorldQuaternion(new THREE.Quaternion()).invert()
+        .multiply(state.camera.quaternion)
+        .multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(
+          -.44 + .54 * Math.sin(angle) + .14 * swell, .26 * Math.sin(angle * 2 + phase),
+          -Math.atan2(Math.sin(angle) / aspect, Math.cos(angle)) - .09, "ZXY"
+        )));
+      targetQuaternion.slerp(rotation, fold);
+    }
+    // Bend each print away from the centre like a page lifting off a table.
+    const geometry = panel.current.geometry;
+    const vertices = geometry.attributes.position;
+    if (fold > .0001 || geometry.userData.bent) {
+      for (let i = 0; i < vertices.count; i++) {
+        const y = geometry.attributes.uv.getY(i);
+        vertices.setZ(i, fold * ((.36 + .1 * swell) * (y - .5) ** 2 - .045));
+      }
+      vertices.needsUpdate = true;
+      geometry.userData.bent = fold > .0001;
+    }
     const follow = expFollow(8, safeDelta);
     if (!frame.current.userData.ready) {
       frame.current.position.copy(cardCenter);
@@ -522,10 +559,11 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
 
     const intro = smoothstep(0.05, 2.1, state.clock.elapsedTime);
     const densityScale = Math.min(1, Math.sqrt(PANEL_DENSITY_BASE / count));
-    const targetScale =
+    const homeScale =
       (hovered ? 1.2 : 0.76 + focus * 0.44) * (0.82 + intro * 0.18) * densityScale;
-    const targetOpacity = (hovered ? 1 : 0.42 + focus * 0.58) * intro;
-    const ghostOpacity = (hovered ? 0.08 : 0.035 + backness * 0.26) * intro;
+    const targetScale = THREE.MathUtils.lerp(homeScale, Math.min(2.26, 1.86 * state.size.width / state.size.height) * (1 - .11 * Math.cos(angle)), fold);
+    const targetOpacity = THREE.MathUtils.lerp((hovered ? 1 : 0.42 + focus * 0.58) * intro, .92, fold);
+    const ghostOpacity = (hovered ? 0.08 : 0.035 + backness * 0.26) * intro * (1 - fold);
     const ghostScale = 0.92 + backness * 0.08;
 
     panel.current.scale.x = THREE.MathUtils.damp(panel.current.scale.x, targetScale, 6.4, safeDelta);
@@ -620,7 +658,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
           onSelect(art);
         }}
       >
-        <planeGeometry args={[0.52, 0.94, 1, 1]} />
+        <planeGeometry args={[0.52, 0.94, 1, 20]} />
         <meshBasicMaterial
           map={texture}
           transparent
@@ -636,37 +674,62 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
 
 const MemoizedArtworkPanel = memo(ArtworkPanel);
 
-function Scene({ artworks, motionRef, onSelect, onProgress }) {
+function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, onProgress }) {
   const group = useRef(null);
+  const ribbon = useRef(null);
+  const invalidate = useThree(state => state.invalidate);
+  const size = useThree(state => state.size);
+  const remaining = useRef(0);
+  useEffect(() => {
+    remaining.current = 3;
+    invalidate();
+  }, [invalidate, spin, turn, size]);
+  // Navigation uses display-rate frames. Once settled, sample the
+  // slower paper motion at film cadence, and stop when the tab is hidden.
+  useEffect(() => {
+    if (!turn || !isVisible) return;
+    const timer = window.setInterval(() => {
+      if (remaining.current <= 0) invalidate();
+    }, 1000 / 24);
+    return () => window.clearInterval(timer);
+  }, [turn, isVisible, invalidate]);
   const previousProgressIndex = useRef(-1);
 
   useFrame((state, delta) => {
     const safeDelta = Math.min(delta, 0.033);
     const motion = motionRef.current;
 
+    remaining.current -= safeDelta;
+    if (turn && remaining.current > 0) state.invalidate();
+    motion.fold = THREE.MathUtils.damp(motion.fold ?? 0, turn ? 1 : 0, 4.2, safeDelta);
+    motion.spin = THREE.MathUtils.damp(motion.spin ?? 0, spin, 4, safeDelta);
+    ribbon.current.scale.setScalar(Math.max(.001, 1 - motion.fold ** 1.4));
+    ribbon.current.visible = motion.fold < .98;
     motion.progress = mod(motion.progress + (IDLE_LOOP_SPEED + motion.velocity) * safeDelta, TAU);
     motion.velocity *= Math.pow(0.92, safeDelta * 60);
     if (Math.abs(motion.velocity) < 0.1) motion.velocity = 0;
 
     const progressIndex = mod(Math.round((-motion.progress / TAU) * artworks.length), artworks.length);
-    if (progressIndex !== previousProgressIndex.current) {
+    if ((!turn || previousProgressIndex.current < 0) && progressIndex !== previousProgressIndex.current) {
       previousProgressIndex.current = progressIndex;
       onProgress(progressIndex);
     }
 
     if (group.current) {
       const intro = smoothstep(0.05, 2.2, state.clock.elapsedTime);
-      const targetScale = 0.82 + intro * 0.095 * THREE.MathUtils.smoothstep(state.size.width / state.size.height, 1, 1.55);
-      const nextScale = THREE.MathUtils.damp(group.current.scale.x, targetScale, 3.2, safeDelta);
+      const aspect = state.size.width / state.size.height;
+      const homeScale = mobile ? Math.min(.83, aspect * .82) : .82 + intro * .095 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
+      const targetScale = THREE.MathUtils.lerp(homeScale, .82, motion.fold);
+      const nextScale = THREE.MathUtils.damp(group.current.scale.x, targetScale, mobile ? 10 : 3.2, safeDelta);
       group.current.scale.setScalar(nextScale);
       group.current.position.y = THREE.MathUtils.damp(
         group.current.position.y,
-        0.06 + (1 - intro) * 0.18,
+        (mobile ? .32 : .06) + (1 - intro) * .18,
         3.2,
         safeDelta
       );
 
-      group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, -0.5, 2, safeDelta);
+      group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, mobile ? -.66 : -.5, 2, safeDelta);
       group.current.rotation.y = THREE.MathUtils.damp(
         group.current.rotation.y,
         -0.24 + Math.sin(state.clock.elapsedTime * 0.12) * 0.045,
@@ -675,7 +738,7 @@ function Scene({ artworks, motionRef, onSelect, onProgress }) {
       );
       group.current.rotation.z = THREE.MathUtils.damp(group.current.rotation.z, 0.07, 2, safeDelta);
     }
-  });
+  }, -1);
 
   return (
     <>
@@ -689,10 +752,12 @@ function Scene({ artworks, motionRef, onSelect, onProgress }) {
       <pointLight position={[0, 2.2, 4.5]} intensity={2.35} color="#ffffff" />
 
       <group ref={group} position={[0, 0.24, 0]} scale={[0.82, 0.82, 0.82]}>
-        <MobiusBand />
+        <group ref={ribbon}>
+        <MobiusBand mobile={mobile} />
         <FloatingPoetry />
         <TwistAccent motionRef={motionRef} />
         <FlowBeads />
+        </group>
 
         {artworks.map((art, i) => (
           <MemoizedArtworkPanel
@@ -723,19 +788,19 @@ function ContextGuard({ onFailure }) {
   return null;
 }
 
-export default function DesktopGallery({ artworks, isVisible, motionRef, onSelect, onProgress, onFailure }) {
+export default function MobiusGallery({ mobile, spin, turn, artworks, isVisible, motionRef, onSelect, onProgress, onFailure }) {
   return (
     <Canvas
       fallback={null}
       camera={{ position: [0, 1.2, 7.6], fov: 39 }}
-      dpr={[1, 1.5]}
-      frameloop={isVisible ? "always" : "never"}
-      shadows
+      dpr={mobile ? [1, 1.25] : [1, 1.5]}
+      frameloop={!isVisible ? "never" : turn ? "demand" : "always"}
+      shadows={!mobile}
       gl={{ antialias: true, alpha: false }}
     >
       <ContextGuard onFailure={onFailure} />
       <Suspense fallback={null}>
-        <MemoizedScene artworks={artworks} motionRef={motionRef} onSelect={onSelect} onProgress={onProgress} />
+        <MemoizedScene mobile={mobile} isVisible={isVisible} spin={spin} turn={turn} artworks={artworks} motionRef={motionRef} onSelect={onSelect} onProgress={onProgress} />
       </Suspense>
     </Canvas>
   );
