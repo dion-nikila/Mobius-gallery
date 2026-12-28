@@ -24,7 +24,7 @@ export default defineConfig({
           }
           if (work.visible) {
             const input = readFileSync(new URL(encodeURI(work.thumbnail).replace(/#/g, "%23").replace(/\?/g, "%3F"), import.meta.url));
-            const panel = await sharp(input).rotate().resize(224, 405).webp({ quality: 73 }).toBuffer();
+            const panel = await sharp(input).rotate().resize(320, 420, { fit: "inside", withoutEnlargement: true }).webp({ quality: 80 }).toBuffer();
             const file = new URL(work.id + ".webp", panels);
             if (!existsSync(file) || !readFileSync(file).equals(panel)) writeFileSync(file, panel);
           }

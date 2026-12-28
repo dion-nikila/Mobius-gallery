@@ -901,7 +901,7 @@ button, a, select { cursor: pointer; }
   place-items: center;
 }
 .print-view {
-  width: min(50vw, 78svh, 52rem);
+  width: min(54vw, 85svh, 56rem);
   display: grid;
   grid-template-columns: 46% 1fr;
   gap: clamp(1rem,3vw,4rem);
@@ -938,8 +938,6 @@ button, a, select { cursor: pointer; }
 .portfolio .plate h1[data-long="true"] { font-size: clamp(1.6rem,2.6vw,3rem); }
 .plate-description { animation: develop .55s ease-out; }
 @keyframes develop { from { opacity: 0; transform: translateY(8px); filter: blur(5px); } }
-.plate-controls { display: flex; gap: 1rem; margin: .8rem 0 .3rem; }
-.plate-controls button { display: grid; place-items: center; width: 52px; height: 44px; color: #e6f5ff; transition: transform .35s; }
 .paper-ring button { position: absolute; width: 13%; aspect-ratio: .55; }
 .paper-ring button img { inset: 0; width: 100%; height: 100%; object-fit: cover; animation: none; }
 @media (prefers-reduced-motion:no-preference) {
@@ -952,10 +950,8 @@ button, a, select { cursor: pointer; }
   .paper-ring button { width: min(16vw, 6rem); }
   .print-view { width: 61vw; display: flex; flex-direction: column; text-align: center; gap: 1.2rem; }
   .print { width: min(40vw, 22svh, 11rem); }
-  .plate-controls { justify-content: center; }
   .portfolio .plate h1 { font-size: 2.5rem; }
   .portfolio .plate h1[data-long="true"] { font-size: 1.4rem; }
-  .plate-controls { margin: .3rem 0 0; }
   .portfolio :is(.about-hero,.policy-heading,.contact-page > .container) {
     width: min(76vw, 26rem);
     padding-block: calc(var(--header-height) + 6rem) 6rem;
@@ -1114,8 +1110,6 @@ button, a, select { cursor: pointer; }
 }
 .portfolio .plate h1[data-long="true"] { font-size: clamp(1.4rem,2.2vw,2.4rem); }
 .plate h1 button { text-align: inherit; overflow-wrap: anywhere; }
-.plate-controls { gap: 1.3rem; margin: .45rem 0 0; }
-.plate-controls button { color: #bdd1dd; }
 .print::after { display: none; }
 .viewer-backdrop { background: #02040af7; backdrop-filter: none; }
 .artwork-viewer, .viewer-image-panel, .viewer-details {
@@ -1161,13 +1155,12 @@ button, a, select { cursor: pointer; }
   .portfolio .plate h1[data-long="true"] { font-size: 1.22rem; }
   .print-view { gap: 1.25rem; }
   .print { width: min(43vw,24svh,12rem); }
-  .plate-controls { margin-top: .2rem; }
   .viewer-backdrop { --viewer-inset: max(8px,env(safe-area-inset-top),env(safe-area-inset-bottom)); }
   .viewer-image-panel { padding: 0; touch-action: pan-y pinch-zoom; }
   .artwork-image { height: 57svh; }
   .viewer-details { text-align: center; padding: 1.2rem .6rem 0; gap: .25rem; }
   .viewer-content { justify-items: center; gap: .5rem; }
-  .viewer-actions, .viewer-film .plate-controls { justify-content: center; }
+  .viewer-actions { justify-content: center; }
   .portfolio #artwork-title { font-size: 1.8rem; padding: 0; }
   .viewer-medium { font-size: 11px; }
 }
@@ -1175,14 +1168,44 @@ button, a, select { cursor: pointer; }
   .site-brand .mobius-mark { display: none; }
 }
 
-.plate-controls button, .mobile-caption .text-center button {
-  font: 400 12px/1.2 var(--font-mono);
-  letter-spacing: .015em;
-  color: #b6c4d1;
-  transition: color .25s;
+.swipe-print {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
 }
-.plate-controls button:hover, .mobile-caption .text-center button:hover {
-  color: white;
-  text-decoration: underline;
-  text-underline-offset: .35em;
+.swipe-print:active { cursor: grabbing; }
+.swipe-track, .swipe-frame {
+  position: absolute;
+  display: block;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
+.swipe-frame > img, .print .swipe-frame img {
+  width: 100%; height: 100%; object-fit: contain;
+}
+.viewer-image-panel.swipe-print { height: 81svh; }
+.swipe-print .artwork-image { height: 100%; animation: none; }
+.swipe-print .artwork-image img { transition: opacity .2s; }
+.print-view .print { box-shadow: none; }
+.plate-description::after {
+  content: "";
+  display: block;
+  width: 32px;
+  height: 2px;
+  margin-top: 1rem;
+  background: #d5e5f490;
+  border-radius: 1px;
+}
+@media (width < 48rem) {
+  .viewer-image-panel.swipe-print { height: 61svh; }
+  .plate-description::after { margin-inline: auto; }
+  .print-view .print { width: min(54vw, 30svh, 15rem); }
+}
+
+.artwork-image { display: block; }

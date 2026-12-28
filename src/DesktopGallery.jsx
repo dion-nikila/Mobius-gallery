@@ -436,6 +436,10 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
   useCursor(hovered);
 
   const texture = useArtworkTexture(art.panel);
+  const printAxes = useRef({
+    cameraUp: new THREE.Vector3(), up: new THREE.Vector3(), normal: new THREE.Vector3(),
+    eye: new THREE.Vector3(), inverted: false,
+  });
 
   useFrame((state, delta) => {
     if (!frame.current || !panel.current || !ghost.current) return;
@@ -557,13 +561,31 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
       frame.current.quaternion.slerp(targetQuaternion, follow);
     }
 
+    // Preserve the twisted paper and the shadow behind it. Only change the
+    // UV transform when the visible side or the top of the print changes.
+    const axes = printAxes.current;
+    frame.current.updateWorldMatrix(true, false);
+    const world = frame.current.matrixWorld;
+    axes.eye.setFromMatrixPosition(world).sub(state.camera.position);
+    axes.normal.setFromMatrixColumn(world, 2);
+    axes.up.setFromMatrixColumn(world, 1).normalize();
+    axes.cameraUp.setFromMatrixColumn(state.camera.matrixWorld, 1);
+    const vertical = axes.up.dot(axes.cameraUp);
+    if (Math.abs(vertical) > .12) axes.inverted = vertical < 0;
+    const back = axes.normal.dot(axes.eye) > 0;
+    const flipX = back !== axes.inverted;
+    const rx = Math.abs(texture.repeat.x);
+    const ry = Math.abs(texture.repeat.y);
+    texture.repeat.set(flipX ? -rx : rx, axes.inverted ? -ry : ry);
+    texture.offset.set((1 - texture.repeat.x) / 2, (1 - texture.repeat.y) / 2);
+
     const intro = smoothstep(0.05, 2.1, state.clock.elapsedTime);
     const densityScale = Math.min(1, Math.sqrt(PANEL_DENSITY_BASE / count));
     const homeScale =
-      (hovered ? 1.2 : 0.76 + focus * 0.44) * (0.82 + intro * 0.18) * densityScale;
+      (hovered ? 1.28 : 0.76 + focus * 0.5) * (0.82 + intro * 0.18) * densityScale;
     const targetScale = THREE.MathUtils.lerp(homeScale, Math.min(2.26, 1.86 * state.size.width / state.size.height) * (1 - .11 * Math.cos(angle)), fold);
-    const targetOpacity = THREE.MathUtils.lerp((hovered ? 1 : 0.42 + focus * 0.58) * intro, .92, fold);
-    const ghostOpacity = (hovered ? 0.08 : 0.035 + backness * 0.26) * intro * (1 - fold);
+    const targetOpacity = THREE.MathUtils.lerp((hovered ? 1 : 0.52 + focus * 0.48) * intro, .92, fold);
+    const ghostOpacity = (hovered ? 0.08 : 0.025 + backness * 0.18) * intro * (1 - fold);
     const ghostScale = 0.92 + backness * 0.08;
 
     panel.current.scale.x = THREE.MathUtils.damp(panel.current.scale.x, targetScale, 6.4, safeDelta);
@@ -683,7 +705,7 @@ function fitPhone(width, height) {
   const available = Math.max(height * .45, height - 72 - Math.max(138, width * .34));
   const portrait = 1 - smoothstep(.52, 1.4, width / available);
   const pitch = -.5 + portrait * .23;
-  const roll = .07 + portrait * 1.09;
+  const roll = .07 + portrait * 1.15;
   const cameraTilt = Math.atan2(1.2, 7.6);
   const distance = Math.hypot(1.2, 7.6);
   const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(39 / 2)));
@@ -697,7 +719,7 @@ function fitPhone(width, height) {
       }
     }
   }
-  const mid = Math.min(48, height * .059);
+  const mid = Math.min(40, height * .055);
   let low = 0, high = 1.2;
   let x = 0, y = 0;
   for (let step = 0; step < 13; step++) {
@@ -705,10 +727,10 @@ function fitPhone(width, height) {
     let left = -Infinity, right = Infinity, bottom = -Infinity, top = Infinity;
     for (const point of points) {
       const unit = (distance - point.z * scale) / focal;
-      left = Math.max(left, -width * .48 * unit - point.x * scale);
-      right = Math.min(right, width * .48 * unit - point.x * scale);
-      bottom = Math.max(bottom, (mid - available * .48) * unit - point.y * scale);
-      top = Math.min(top, (mid + available * .48) * unit - point.y * scale);
+      left = Math.max(left, -width * .51 * unit - point.x * scale);
+      right = Math.min(right, width * .51 * unit - point.x * scale);
+      bottom = Math.max(bottom, (mid - available * .492) * unit - point.y * scale);
+      top = Math.min(top, (mid + available * .492) * unit - point.y * scale);
     }
     if (left <= right && bottom <= top) {
       low = scale;
@@ -748,7 +770,7 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     remaining.current -= safeDelta;
     if (turn && remaining.current > 0) state.invalidate();
     motion.fold = THREE.MathUtils.damp(motion.fold ?? 0, turn ? 1 : 0, 4.2, safeDelta);
-    motion.spin = THREE.MathUtils.damp(motion.spin ?? 0, spin, 4, safeDelta);
+    motion.spin = THREE.MathUtils.damp(motion.spin ?? 0, spin + (motion.scrub || 0), motion.scrub ? 19 : 5, safeDelta);
     ribbon.current.scale.setScalar(Math.max(.001, 1 - motion.fold ** 1.4));
     ribbon.current.visible = motion.fold < .98;
     if (!motion.held) {
@@ -769,7 +791,7 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     if (group.current) {
       const intro = smoothstep(0.05, 2.2, state.clock.elapsedTime);
       const aspect = state.size.width / state.size.height;
-      const homeScale = mobile ? fit.scale : .82 + intro * .095 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
+      const homeScale = mobile ? fit.scale : .85 + intro * .12 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
       const targetScale = THREE.MathUtils.lerp(homeScale, .82, motion.fold);
       const nextScale = THREE.MathUtils.damp(group.current.scale.x, targetScale, mobile ? 10 : 3.2, safeDelta);
       group.current.scale.setScalar(nextScale);

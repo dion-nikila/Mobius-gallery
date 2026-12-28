@@ -1,6 +1,6 @@
 import { preload } from 'react-dom';
-import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
+import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { animate, useMotionValue, motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion";
 import CommissionPage from "./CommissionPage";
 import { artworks } from "./artworks.js";
 import { resolveArtworkReference } from "./catalog.js";
@@ -70,7 +70,7 @@ function ArtworkImage({ art }) {
   const [imageState, setImageState] = useState("loading");
 
   return (
-    <div className="artwork-image">
+    <span className="artwork-image">
       {imageState !== "ready" && (
         <img src={art.thumbnail} alt={art.alt || art.title} className="absolute inset-0 h-full w-full object-contain" />
       )}
@@ -85,14 +85,13 @@ function ArtworkImage({ art }) {
         onError={() => setImageState("unavailable")}
       />
       {imageState === "unavailable" && (
-        <p role="status" className="viewer-image-status">Showing the artwork preview.</p>
+        <span role="status" className="viewer-image-status">Showing the artwork preview.</span>
       )}
-    </div>
+    </span>
   );
 }
 
 function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
-  const swipe = useRef(null);
   const dialogRef = useRef(null);
   const isOpen = Boolean(art);
 
@@ -165,20 +164,7 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
             </button>
 
             <div className="viewer-scroll">
-              <div className="viewer-image-panel"
-                onTouchStart={e => { swipe.current = e.touches.length === 1 ? e.touches[0] : null; }}
-                onTouchCancel={() => { swipe.current = null; }}
-                onTouchEnd={e => {
-                  const origin = swipe.current;
-                  swipe.current = null;
-                  if (!origin || window.visualViewport?.scale > 1) return;
-                  const dx = e.changedTouches[0].clientX - origin.clientX;
-                  const dy = e.changedTouches[0].clientY - origin.clientY;
-                  if (Math.abs(dx) > Math.max(42, Math.abs(dy) * 1.5)) onNavigate(dx < 0 ? 1 : -1);
-                }}>
-                <img className="viewer-image-glow" src={art.thumbnail} alt="" aria-hidden="true" />
-                <ArtworkImage key={art.image} art={art} />
-              </div>
+              <SwipePrint art={art} move={onNavigate} />
 
               <div className="viewer-details">
                 <div className="viewer-content">
@@ -202,9 +188,6 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
                   </div>
                 </div>
 
-                <div className="viewer-film" role="group" aria-label="Browse nearby artwork">
-                  <ArtworkNavigation move={onNavigate} />
-                </div>
               </div>
             </div>
           </motion.div>
@@ -331,13 +314,92 @@ function createMobileMobiusVisual() {
   };
 }
 
-function ArtworkNavigation({ move }) {
-  return <div className="plate-controls">
-    {[-1, 1].map(dir => <button key={dir} type="button" onClick={() => move(dir)}
-      aria-label={dir < 0 ? "Previous artwork" : "Next artwork"}>
-      {dir < 0 ? "Prev" : "Next"}
-    </button>)}
-  </div>;
+function SwipePrint({ art, move, enlarge }) {
+  const x = useMotionValue(0);
+  const reduce = useReducedMotion();
+  const gesture = useRef(null);
+  const suppressClick = useRef(false);
+  const pending = useRef(0);
+  const index = artworks.indexOf(art);
+  const Container = enlarge ? "button" : "div";
+
+  // Rebase the track before paint so the incoming neighbour continues
+  // from its exact position under the pointer after the index changes.
+  useLayoutEffect(() => {
+    x.stop();
+    if (!pending.current || reduce) x.set(0);
+    else {
+      x.set(x.get() + pending.current);
+      animate(x, 0, { type: "spring", stiffness: 350, damping: 36 });
+    }
+    pending.current = 0;
+    gesture.current = null;
+    return () => x.stop();
+  }, [art, x, reduce]);
+
+  function settle(event, cancelled = false) {
+    const drag = gesture.current;
+    if (!drag || drag.id !== event.pointerId) return;
+    gesture.current = null;
+    if (!drag.active) return;
+    const dx = event.clientX - drag.start;
+    const speed = drag.speed * Math.exp(-(event.timeStamp - drag.time) / 80);
+    const projected = dx + speed * 120;
+    if (!cancelled && Math.abs(projected) > Math.min(74, drag.width * .24)) {
+      const direction = projected < 0 ? 1 : -1;
+      pending.current = direction * drag.width;
+      move(direction);
+    } else if (!reduce) {
+      animate(x, 0, { type: "spring", stiffness: 390, damping: 36 });
+    }
+  }
+
+  return <Container className={enlarge ? "print swipe-print" : "viewer-image-panel swipe-print"}
+    type={enlarge ? "button" : undefined}
+    aria-label={enlarge ? `Enlarge ${art.title}` : undefined}
+    onClick={event => {
+      if (event.detail && suppressClick.current) return;
+      enlarge?.(art);
+    }}
+    onPointerDown={event => {
+      if (!event.isPrimary || event.button !== 0 || window.visualViewport?.scale > 1) return;
+      suppressClick.current = false;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      gesture.current = {
+        id: event.pointerId, start: event.clientX, y: event.clientY, last: event.clientX,
+        width: event.currentTarget.clientWidth, speed: 0, time: event.timeStamp,
+      };
+    }}
+    onPointerMove={event => {
+      const drag = gesture.current;
+      if (!drag || drag.id !== event.pointerId) return;
+      const dx = event.clientX - drag.start;
+      if (!drag.active) {
+        if (Math.abs(dx) < Math.max(5, Math.abs(event.clientY - drag.y))) return;
+        x.stop();
+        drag.base = x.get();
+        drag.active = true;
+        suppressClick.current = true;
+      }
+      const dt = Math.max(1, event.timeStamp - drag.time);
+      drag.speed += ((event.clientX - drag.last) / dt - drag.speed) * (1 - Math.exp(-dt / 45));
+      drag.last = event.clientX;
+      drag.time = event.timeStamp;
+      if (!reduce) x.set(Math.max(-drag.width, Math.min(drag.width, drag.base + dx)));
+    }}
+    onPointerUp={event => settle(event)}
+    onPointerCancel={event => settle(event, true)}
+    onLostPointerCapture={event => settle(event, true)}>
+    <motion.span className="swipe-track" style={{ x }}>
+      {[-1,0,1].map(offset => {
+        const piece = artworks[mod(index + offset, artworks.length)];
+        return <span className="swipe-frame" key={offset} style={{ left: offset * 100 + "%" }}>
+          {!offset && !enlarge ? <ArtworkImage key={piece.id} art={piece} /> :
+            <img src={piece.thumbnail} alt="" draggable="false" decoding="async" />}
+        </span>;
+      })}
+    </motion.span>
+  </Container>;
 }
 
 function ArcCarousel({ artworks, navigate, onSelect, inner, spin, position, move }) {
@@ -562,30 +624,8 @@ function ArcCarousel({ artworks, navigate, onSelect, inner, spin, position, move
         transition={{ duration: .24 }}>
       <div className="relative z-20 text-center">
         <div className="mx-auto flex max-w-sm items-center justify-center gap-4">
-          <button
-            type="button"
-            aria-label="Previous artwork"
-            onClick={() => advance(-1)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.035] text-3xl leading-none text-white/70 transition hover:border-white/28 hover:text-white"
-          >
-            Prev
-          </button>
-
-          <h2 className="mobile-gallery-title min-w-0 flex-1 text-base font-bold leading-tight text-white">{activeArtwork.title}</h2>
-
-          <button
-            type="button"
-            aria-label="Next artwork"
-            onClick={() => advance(1)}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.035] text-3xl leading-none text-white/70 transition hover:border-white/28 hover:text-white"
-          >
-            Next
-          </button>
+          <h2 className="mobile-gallery-title">{activeArtwork.title}</h2>
         </div>
-        <div className="mt-2 text-[11px] uppercase tracking-[0.12em] text-white/30">
-
-        </div>
-
         <div className="mt-4 flex items-center justify-center gap-1.5" aria-hidden="true">
           {dotIndices.map((index) => (
             <span
@@ -734,7 +774,7 @@ function HomePage({ onSelect, page, position, move, paused }) {
             if (!event.isPrimary || event.button !== 0) return;
             const motion = motionRef.current;
             motion.velocity = 0;
-            motion.held = isMobile && !inner;
+            motion.held = !inner;
             motion.moved = false;
             drag.current = {
               startX: event.clientX, startY: event.clientY, lastX: event.clientX,
@@ -748,17 +788,18 @@ function HomePage({ onSelect, page, position, move, paused }) {
             if (!motion.moved && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 5) return;
             motion.moved = true;
             const delta = event.clientX - current.lastX;
-            if (inner) return;
-            if (isMobile) {
-              // Track displacement directly. Only the release speed is filtered.
-              const angle = -delta * 2.4 / event.currentTarget.clientWidth;
-              const elapsed = Math.max(1, event.timeStamp - current.time);
-              motion.progress += angle;
-              current.speed += (angle * 1000 / elapsed - current.speed) * (1 - Math.exp(-elapsed / 48));
-              current.time = event.timeStamp;
-            } else {
-              motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity - delta * .007));
+            if (inner) {
+              if (browsing) {
+                motion.scrub = Math.tanh((event.clientX - current.startX) / 110) * TAU / artworks.length;
+              }
+              return;
             }
+            // Only filter the release speed.
+            const angle = -delta * 2.4 / event.currentTarget.clientWidth;
+            const elapsed = Math.max(1, event.timeStamp - current.time);
+            motion.progress += angle;
+            current.speed += (angle * 1000 / elapsed - current.speed) * (1 - Math.exp(-elapsed / 48));
+            current.time = event.timeStamp;
             current.lastX = event.clientX;
           }}
           onPointerUp={event => {
@@ -766,7 +807,8 @@ function HomePage({ onSelect, page, position, move, paused }) {
             drag.current = null;
             const motion = motionRef.current;
             motion.held = false;
-            if (current && isMobile && !inner) {
+            motion.scrub = 0;
+            if (current && !inner) {
               const release = current.speed * Math.exp(-(event.timeStamp - current.time) / 65);
               motion.velocity = 3.8 * Math.tanh(release / 3.8);
             }
@@ -774,8 +816,8 @@ function HomePage({ onSelect, page, position, move, paused }) {
             const dx = event.clientX - current.startX;
             if (Math.abs(dx) > Math.max(35, Math.abs(event.clientY - current.startY))) move(dx < 0 ? 1 : -1);
           }}
-          onPointerLeave={() => { drag.current = null; motionRef.current.held = false; }}
-          onPointerCancel={() => { drag.current = null; motionRef.current.held = false; }}
+          onPointerLeave={() => { drag.current = null; motionRef.current.held = false; motionRef.current.scrub = 0; }}
+          onPointerCancel={() => { drag.current = null; motionRef.current.held = false; motionRef.current.scrub = 0; }}
         >
           <GalleryBoundary onFailure={showFallback}>
             <Suspense fallback={null}>
@@ -811,7 +853,6 @@ function HomePage({ onSelect, page, position, move, paused }) {
 function WorkPage({ onSelect, position, move, blocked }) {
   const index = mod(position, artworks.length);
   const art = artworks[index];
-  const start = useRef(null);
   useEffect(() => {
     if (blocked) return;
     function keys(event) {
@@ -826,28 +867,13 @@ function WorkPage({ onSelect, position, move, blocked }) {
   return (
     <section className="folio" aria-label="Artwork archive">
       <div className="print-view">
-        <button className="print" onClick={() => onSelect(art)} aria-label={`Enlarge ${art.title}`}
-          onTouchStart={e => { start.current = e.touches[0].clientX; }}
-          onTouchEnd={e => {
-            const dx = e.changedTouches[0].clientX - start.current;
-            if (Math.abs(dx) > 40) move(dx > 0 ? -1 : 1);
-          }}>
-          <AnimatePresence initial={false}>
-            <motion.img key={art.id} alt="" src={art.thumbnail}
-              initial={{ opacity: 0, rotateY: -42, x: "12%" }}
-              animate={{ opacity: 1, rotateY: 0, x: 0 }}
-              exit={{ opacity: 0, rotateY: 42, x: "-12%" }}
-              transition={{ duration: .48, ease: [.2,.75,.2,1] }} />
-          </AnimatePresence>
-
-        </button>
+        <SwipePrint art={art} move={move} enlarge={onSelect} />
         <div className="plate">
           <div className="plate-description" aria-live="polite" aria-atomic="true">
             <h1 data-long={art.title.length > 22}>
               <button type="button" onClick={() => onSelect(art)}>{art.title}</button>
             </h1>
           </div>
-          <ArtworkNavigation move={move} />
         </div>
       </div>
     </section>
