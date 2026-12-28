@@ -499,7 +499,10 @@ function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
     // Relax foreshortening on the near arc only. The far edge still
     // follows the full twist of the ribbon.
     const near = mobile ? smoothstep(.12, .9, focus) : 0;
-    const faceAssist = focus * .08 + near * .30;
+    // Use the unsaturated arc so each print opens and closes progressively
+    // even where the brightness and size have already reached their peak.
+    const front = mobile ? smoothstep(.68, 1, facingArc) * (1 - (motion.fold ?? 0)) : 0;
+    const faceAssist = focus * .08 + near * .30 + front * .37;
     zAxis.lerp(cameraDir, faceAssist).normalize();
 
     yAxis.sub(zAxis.clone().multiplyScalar(yAxis.dot(zAxis))).normalize();
@@ -517,12 +520,12 @@ function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
       const screenUp = printAxes.current.cameraUp.setFromMatrixColumn(state.camera.matrixWorld, 1)
         .applyQuaternion(frame.current.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
       if (screenUp.dot(yAxis) < 0) screenUp.negate();
-      yAxis.lerp(screenUp, near * .4);
+      yAxis.lerp(screenUp, near * .4 + front * .36);
       xAxis.crossVectors(yAxis, zAxis).normalize();
       yAxis.crossVectors(zAxis, xAxis).normalize();
     }
 
-    const lift = hovered ? 0.12 : 0.045 + focus * 0.04;
+    const lift = (hovered ? 0.12 : 0.045 + focus * 0.04) + front * .075;
     const cardCenter = mobius.position.clone().add(zAxis.clone().multiplyScalar(lift));
     const targetQuaternion = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis)
@@ -598,7 +601,12 @@ function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
     const densityScale = Math.min(1, Math.sqrt(PANEL_DENSITY_BASE / count));
     const homeScale =
       (hovered ? 1.28 : 0.76 + focus * 0.5) * (0.82 + intro * 0.18) * densityScale;
-    const targetScale = THREE.MathUtils.lerp(homeScale * (1 + near * .04), Math.min(2.26, 1.86 * state.size.width / state.size.height) * (1 - .11 * Math.cos(angle)), fold);
+    // Taper only foreground prints near the ends of the diagonal, where
+    // the newly opened corners would otherwise reach the title or header.
+    const edge = mobile && near > 0
+      ? smoothstep(.39, .66, Math.abs(axes.eye.dot(axes.cameraUp) / axes.eye.length()) / Math.tan(THREE.MathUtils.degToRad(state.camera.fov / 2)))
+      : 0;
+    const targetScale = THREE.MathUtils.lerp(homeScale * (1 + near * (.04 - .13 * edge)), Math.min(2.26, 1.86 * state.size.width / state.size.height) * (1 - .11 * Math.cos(angle)), fold);
     const targetOpacity = THREE.MathUtils.lerp((hovered ? 1 : 0.52 + focus * 0.48) * intro, .92, fold);
     const ghostOpacity = (hovered ? 0.08 : 0.025 + backness * 0.18) * intro * (1 - fold);
     const ghostScale = 0.92 + backness * 0.08;

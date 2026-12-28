@@ -716,12 +716,14 @@ function DesktopGalleryPreview({ onSelect }) {
 }
 
 function GestureHint({ used }) {
-  return <svg className="gesture-hint" data-used={used} aria-hidden="true"
-    viewBox="0 0 84 20" fill="none" stroke="currentColor">
-    <path d="M3 14 Q42 -1 81 14" opacity=".38" strokeWidth=".8" />
-    <path d="M3 14 Q42 -1 81 14" pathLength="100" className="orbit-trace" />
-    <path d="M0 14h6m-3-3v6m75-3h6m-3-3v6" opacity=".7" strokeWidth=".8" />
-  </svg>;
+  return <span className="gesture-hint" data-used={used} aria-hidden="true">
+    {["left", "right"].map(side => (
+      <svg key={side} className={`sweep-${side}`} viewBox="0 0 86 38" fill="none">
+        <path d="M2 19C30 18.6 59 18.6 82 19C59 19.5 30 19.5 2 19Z" fill="currentColor" />
+        <path d="M62 3Q69 14 83 19Q69 24 62 35" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    ))}
+  </span>;
 }
 
 function HomePage({ onSelect, page, position, move, paused }) {

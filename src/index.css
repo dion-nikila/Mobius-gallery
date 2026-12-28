@@ -1201,33 +1201,38 @@ button, a, select { cursor: pointer; }
 .artwork-image { display: block; }
 
 .gesture-hint {
-  display: block;
-  width: 68px;
-  margin-top: 1rem;
-  color: #bad9ee;
   pointer-events: none;
+  color: #d4e6f0;
+  opacity: .62;
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
   transition: opacity .55s ease;
 }
+.gesture-hint svg { width: 3.6rem; overflow: visible; }
+.sweep-left { scale: -1 1; --travel: -7px; }
+.sweep-right { --travel: 7px; }
 .gesture-hint[data-used="true"] { opacity: 0; }
-.orbit-trace {
-  stroke: #eef9ff;
-  stroke-width: 2.6;
-  stroke-dasharray: 2 100;
-  stroke-linecap: round;
-  animation: orbit-sweep 2.3s cubic-bezier(.42,0,.35,1) infinite alternate;
-}
-.gesture-hint[data-used="true"] .orbit-trace { animation: none; }
-@keyframes orbit-sweep {
-  from { stroke-dashoffset: -5; }
-  to { stroke-dashoffset: -93; }
-}
+.plate .gesture-hint { margin-top: 1.2rem; }
 .landing-page > .gesture-hint {
   position: absolute;
-  right: 2.5rem;
-  bottom: 3rem;
   z-index: 2;
+  inset: 48% 4vw auto;
+  justify-content: space-between;
 }
-@media (width < 62rem) {
-  .landing-page > .gesture-hint { top: var(--header-height); bottom: auto; left: 1rem; }
-  .plate .gesture-hint { margin: .75rem auto 0; }
+.landing-page > .gesture-hint svg { width: clamp(54px,6vw,96px); }
+@media (prefers-reduced-motion: no-preference) {
+  .gesture-hint[data-used="false"] svg { animation: sweep-out 3.6s ease-in-out infinite; }
+  @keyframes sweep-out {
+    0%, 100% { translate: 0; opacity: .57; }
+    48% { translate: var(--travel) 0; opacity: 1; }
+  }
+}
+@media (width < 48rem) {
+  .plate .gesture-hint { justify-content: center; margin-top: .8rem; }
+  .plate .gesture-hint svg { width: 2.9rem; }
+  .landing-page > .gesture-hint { inset: var(--header-height) 7vw 9rem; }
+  .landing-page > .gesture-hint svg { position: absolute; width: clamp(48px,15vw,74px); }
+  .landing-page .sweep-left { top: 11%; left: 0; }
+  .landing-page .sweep-right { bottom: 10%; right: 0; }
 }
