@@ -185,7 +185,7 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
                   <h2 id="artwork-title" aria-live="polite">{art.title}</h2>
                   <p className="viewer-medium">{[art.year, art.medium, art.availability === "unavailable" && "Unavailable"].filter(Boolean).join(" · ")}</p>
                   {art.description && <p className="viewer-description">{art.description}</p>}
-                  <a href={art.image} target="_blank" rel="noopener noreferrer" className="text-link text-small">Full resolution ↗</a>
+                  <a href={art.image} target="_blank" rel="noopener noreferrer" className="text-link text-small">Full resolution</a>
                   <div className="viewer-actions">
                     <a href={commissionLink("portrait", art.id)}
                       onClick={(event) => {
@@ -203,7 +203,7 @@ function ArtworkModal({ art, onClose, onInquire, onNavigate }) {
                 </div>
 
                 <div className="viewer-film" role="group" aria-label="Browse nearby artwork">
-                  <ArtworkArrows move={onNavigate} />
+                  <ArtworkNavigation move={onNavigate} />
                 </div>
               </div>
             </div>
@@ -331,17 +331,13 @@ function createMobileMobiusVisual() {
   };
 }
 
-function ArtworkArrows({ move }) {
+function ArtworkNavigation({ move }) {
   return <div className="plate-controls">
     {[-1, 1].map(dir => <button key={dir} type="button" onClick={() => move(dir)}
       aria-label={dir < 0 ? "Previous artwork" : "Next artwork"}>
-      <PrintArrow reverse={dir < 0} />
+      {dir < 0 ? "Prev" : "Next"}
     </button>)}
   </div>;
-}
-
-function PrintArrow({ reverse }) {
-  return <svg viewBox="0 0 44 16" width="38" fill="none" stroke="currentColor" style={{transform: reverse ? "scaleX(-1)" : ""}}><path d="M1 8H42L34 1M42 8L34 15"/></svg>;
 }
 
 function ArcCarousel({ artworks, navigate, onSelect, inner, spin, position, move }) {
@@ -572,7 +568,7 @@ function ArcCarousel({ artworks, navigate, onSelect, inner, spin, position, move
             onClick={() => advance(-1)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.035] text-3xl leading-none text-white/70 transition hover:border-white/28 hover:text-white"
           >
-            <PrintArrow reverse />
+            Prev
           </button>
 
           <h2 className="mobile-gallery-title min-w-0 flex-1 text-base font-bold leading-tight text-white">{activeArtwork.title}</h2>
@@ -583,7 +579,7 @@ function ArcCarousel({ artworks, navigate, onSelect, inner, spin, position, move
             onClick={() => advance(1)}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/12 bg-white/[0.035] text-3xl leading-none text-white/70 transition hover:border-white/28 hover:text-white"
           >
-            <PrintArrow />
+            Next
           </button>
         </div>
         <div className="mt-2 text-[11px] uppercase tracking-[0.12em] text-white/30">
@@ -736,18 +732,30 @@ function HomePage({ onSelect, page, position, move, paused }) {
           }}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
-            motionRef.current.velocity = 0;
-            drag.current = { startX: event.clientX, startY: event.clientY, lastX: event.clientX };
+            const motion = motionRef.current;
+            motion.velocity = 0;
+            motion.held = isMobile && !inner;
+            motion.moved = false;
+            drag.current = {
+              startX: event.clientX, startY: event.clientY, lastX: event.clientX,
+              time: event.timeStamp, speed: 0,
+            };
           }}
           onPointerMove={(event) => {
             const current = drag.current;
             if (!current || (event.buttons & 1) === 0) return;
-            if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 8) return;
+            const motion = motionRef.current;
+            if (!motion.moved && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 5) return;
+            motion.moved = true;
             const delta = event.clientX - current.lastX;
             if (inner) return;
             if (isMobile) {
-              motionRef.current.progress -= delta * Math.PI / event.currentTarget.clientWidth;
-              motionRef.current.velocity = Math.max(-2, Math.min(2, -delta * .12));
+              // Track displacement directly. Only the release speed is filtered.
+              const angle = -delta * 2.4 / event.currentTarget.clientWidth;
+              const elapsed = Math.max(1, event.timeStamp - current.time);
+              motion.progress += angle;
+              current.speed += (angle * 1000 / elapsed - current.speed) * (1 - Math.exp(-elapsed / 48));
+              current.time = event.timeStamp;
             } else {
               motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity - delta * .007));
             }
@@ -756,12 +764,18 @@ function HomePage({ onSelect, page, position, move, paused }) {
           onPointerUp={event => {
             const current = drag.current;
             drag.current = null;
+            const motion = motionRef.current;
+            motion.held = false;
+            if (current && isMobile && !inner) {
+              const release = current.speed * Math.exp(-(event.timeStamp - current.time) / 65);
+              motion.velocity = 3.8 * Math.tanh(release / 3.8);
+            }
             if (!current || !browsing) return;
             const dx = event.clientX - current.startX;
             if (Math.abs(dx) > Math.max(35, Math.abs(event.clientY - current.startY))) move(dx < 0 ? 1 : -1);
           }}
-          onPointerLeave={() => { drag.current = null; }}
-          onPointerCancel={() => { drag.current = null; }}
+          onPointerLeave={() => { drag.current = null; motionRef.current.held = false; }}
+          onPointerCancel={() => { drag.current = null; motionRef.current.held = false; }}
         >
           <GalleryBoundary onFailure={showFallback}>
             <Suspense fallback={null}>
@@ -833,7 +847,7 @@ function WorkPage({ onSelect, position, move, blocked }) {
               <button type="button" onClick={() => onSelect(art)}>{art.title}</button>
             </h1>
           </div>
-          <ArtworkArrows move={move} />
+          <ArtworkNavigation move={move} />
         </div>
       </div>
     </section>

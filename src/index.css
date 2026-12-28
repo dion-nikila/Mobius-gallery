@@ -940,8 +940,6 @@ button, a, select { cursor: pointer; }
 @keyframes develop { from { opacity: 0; transform: translateY(8px); filter: blur(5px); } }
 .plate-controls { display: flex; gap: 1rem; margin: .8rem 0 .3rem; }
 .plate-controls button { display: grid; place-items: center; width: 52px; height: 44px; color: #e6f5ff; transition: transform .35s; }
-.plate-controls button:hover { transform: translateX(5px); }
-.plate-controls button:first-child:hover { transform: translateX(-5px); }
 .paper-ring button { position: absolute; width: 13%; aspect-ratio: .55; }
 .paper-ring button img { inset: 0; width: 100%; height: 100%; object-fit: cover; animation: none; }
 @media (prefers-reduced-motion:no-preference) {
@@ -1087,8 +1085,6 @@ button, a, select { cursor: pointer; }
   font: italic 1.4rem Georgia,serif;
 }
 .notebook-actions .btn.btn--primary:hover:not(:disabled) { background: transparent; color: #d2eaff; }
-.notebook-actions .btn::after { content: "↗"; font: 1rem var(--font-mono); margin-left: .65rem; transition: transform .4s; }
-.notebook-actions .btn:hover::after { transform: translate(3px,-3px); }
 .mobile-caption .mobile-gallery-title { font-size: clamp(1.3rem,5.6vw,1.7rem); }
 .mobile-caption .text-center > div:nth-child(2) { color: #b2c2d5; font-family: var(--font-mono); }
 .mobile-caption .text-center > div:nth-child(3) { margin-top: .5rem; }
@@ -1120,7 +1116,6 @@ button, a, select { cursor: pointer; }
 .plate h1 button { text-align: inherit; overflow-wrap: anywhere; }
 .plate-controls { gap: 1.3rem; margin: .45rem 0 0; }
 .plate-controls button { color: #bdd1dd; }
-.plate-controls svg { width: 32px; }
 .print::after { display: none; }
 .viewer-backdrop { background: #02040af7; backdrop-filter: none; }
 .artwork-viewer, .viewer-image-panel, .viewer-details {
@@ -1178,4 +1173,16 @@ button, a, select { cursor: pointer; }
 }
 @media (width < 23rem) {
   .site-brand .mobius-mark { display: none; }
+}
+
+.plate-controls button, .mobile-caption .text-center button {
+  font: 400 12px/1.2 var(--font-mono);
+  letter-spacing: .015em;
+  color: #b6c4d1;
+  transition: color .25s;
+}
+.plate-controls button:hover, .mobile-caption .text-center button:hover {
+  color: white;
+  text-decoration: underline;
+  text-underline-offset: .35em;
 }

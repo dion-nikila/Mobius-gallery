@@ -547,7 +547,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
       vertices.needsUpdate = true;
       geometry.userData.bent = fold > .0001;
     }
-    const follow = expFollow(8, safeDelta);
+    const follow = motion.held ? 1 : expFollow(Math.abs(motion.velocity) > .1 ? 22 : 8, safeDelta);
     if (!frame.current.userData.ready) {
       frame.current.position.copy(cardCenter);
       frame.current.quaternion.copy(targetQuaternion);
@@ -656,7 +656,7 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
         onPointerOut={() => setHovered(false)}
         onClick={(e) => {
           e.stopPropagation();
-          if (e.delta >= 8) return;
+          if (motionRef.current.moved || e.delta >= 8) return;
           onSelect(art);
         }}
       >
@@ -676,11 +676,55 @@ function ArtworkPanel({ index, count, art, motionRef, onSelect }) {
 
 const MemoizedArtworkPanel = memo(ArtworkPanel);
 
+// Fit both edges of the twisted strip inside a perspective frustum. A
+// nearer edge consumes more screen space, so centering its origin alone
+// would cut off the lower turn. Only recompute for a new viewport.
+function fitPhone(width, height) {
+  const available = Math.max(height * .45, height - 72 - Math.max(138, width * .34));
+  const portrait = 1 - smoothstep(.52, 1.4, width / available);
+  const pitch = -.5 + portrait * .23;
+  const roll = .07 + portrait * 1.09;
+  const cameraTilt = Math.atan2(1.2, 7.6);
+  const distance = Math.hypot(1.2, 7.6);
+  const focal = height / (2 * Math.tan(THREE.MathUtils.degToRad(39 / 2)));
+  const points = [];
+  for (const yaw of [-.285, -.195]) {
+    const rotation = new THREE.Euler(pitch, yaw, roll, "ZXY");
+    for (let i = 0; i < 96; i++) {
+      for (const side of [-1, 1]) {
+        points.push(mobiusPoint(i * TAU / 96, side * .65)
+          .applyEuler(rotation).applyAxisAngle(new THREE.Vector3(1,0,0), cameraTilt));
+      }
+    }
+  }
+  const mid = Math.min(48, height * .059);
+  let low = 0, high = 1.2;
+  let x = 0, y = 0;
+  for (let step = 0; step < 13; step++) {
+    const scale = (low + high) / 2;
+    let left = -Infinity, right = Infinity, bottom = -Infinity, top = Infinity;
+    for (const point of points) {
+      const unit = (distance - point.z * scale) / focal;
+      left = Math.max(left, -width * .48 * unit - point.x * scale);
+      right = Math.min(right, width * .48 * unit - point.x * scale);
+      bottom = Math.max(bottom, (mid - available * .48) * unit - point.y * scale);
+      top = Math.min(top, (mid + available * .48) * unit - point.y * scale);
+    }
+    if (left <= right && bottom <= top) {
+      low = scale;
+      x = (left + right) / 2;
+      y = (bottom + top) / 2;
+    } else high = scale;
+  }
+  return { scale: low, x, y: y * Math.cos(cameraTilt), z: -y * Math.sin(cameraTilt), pitch, roll };
+}
+
 function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, onProgress }) {
   const group = useRef(null);
   const ribbon = useRef(null);
   const invalidate = useThree(state => state.invalidate);
   const size = useThree(state => state.size);
+  const fit = useMemo(() => mobile ? fitPhone(size.width, size.height) : null, [mobile, size.width, size.height]);
   const remaining = useRef(0);
   useEffect(() => {
     remaining.current = 3;
@@ -707,9 +751,14 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     motion.spin = THREE.MathUtils.damp(motion.spin ?? 0, spin, 4, safeDelta);
     ribbon.current.scale.setScalar(Math.max(.001, 1 - motion.fold ** 1.4));
     ribbon.current.visible = motion.fold < .98;
-    motion.progress = mod(motion.progress + (IDLE_LOOP_SPEED + motion.velocity) * safeDelta, TAU);
-    motion.velocity *= Math.pow(0.92, safeDelta * 60);
-    if (Math.abs(motion.velocity) < 0.1) motion.velocity = 0;
+    if (!motion.held) {
+      const dt = Math.min(delta, .065);
+      const friction = mobile ? 3.15 : 5;
+      const decay = Math.exp(-friction * dt);
+      const travel = motion.velocity * (1 - decay) / friction;
+      motion.progress = mod(motion.progress + IDLE_LOOP_SPEED * dt + travel, TAU);
+      motion.velocity *= decay;
+    }
 
     const progressIndex = mod(Math.round((-motion.progress / TAU) * artworks.length), artworks.length);
     if ((!turn || previousProgressIndex.current < 0) && progressIndex !== previousProgressIndex.current) {
@@ -720,25 +769,28 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     if (group.current) {
       const intro = smoothstep(0.05, 2.2, state.clock.elapsedTime);
       const aspect = state.size.width / state.size.height;
-      const homeScale = mobile ? Math.min(.83, aspect * .755) : .82 + intro * .095 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
+      const homeScale = mobile ? fit.scale : .82 + intro * .095 * THREE.MathUtils.smoothstep(aspect, 1, 1.55);
       const targetScale = THREE.MathUtils.lerp(homeScale, .82, motion.fold);
       const nextScale = THREE.MathUtils.damp(group.current.scale.x, targetScale, mobile ? 10 : 3.2, safeDelta);
       group.current.scale.setScalar(nextScale);
+      group.current.position.x = THREE.MathUtils.damp(group.current.position.x, fit?.x ?? 0, 7, safeDelta);
+      group.current.position.z = THREE.MathUtils.damp(group.current.position.z, fit?.z ?? 0, 7, safeDelta);
       group.current.position.y = THREE.MathUtils.damp(
         group.current.position.y,
-        (mobile ? .32 : .06) + (1 - intro) * .18,
+        (fit?.y ?? .06) + (1 - intro) * .18,
         3.2,
         safeDelta
       );
 
-      group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, mobile ? -.66 : -.5, 2, safeDelta);
+      group.current.rotation.order = mobile ? "ZXY" : "XYZ";
+      group.current.rotation.x = THREE.MathUtils.damp(group.current.rotation.x, fit?.pitch ?? -.5, mobile ? 6 : 2, safeDelta);
       group.current.rotation.y = THREE.MathUtils.damp(
         group.current.rotation.y,
         -0.24 + Math.sin(state.clock.elapsedTime * 0.12) * 0.045,
         2,
         safeDelta
       );
-      group.current.rotation.z = THREE.MathUtils.damp(group.current.rotation.z, 0.07, 2, safeDelta);
+      group.current.rotation.z = THREE.MathUtils.damp(group.current.rotation.z, fit?.roll ?? .07, mobile ? 6 : 2, safeDelta);
     }
   }, -1);
 
