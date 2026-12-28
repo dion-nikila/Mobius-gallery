@@ -781,11 +781,13 @@ function HomePage({ onSelect, page, position, move, paused }) {
           onWheel={(event) => {
             if (inner || event.ctrlKey || !event.deltaY) return;
             setRotated(true);
+            motionRef.current.rest = null;
             motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity + event.deltaY * 0.00128));
           }}
           onPointerDown={(event) => {
             if (!event.isPrimary || event.button !== 0) return;
             const motion = motionRef.current;
+            motion.rest = null;
             motion.velocity = 0;
             motion.held = !inner;
             motion.moved = false;
@@ -825,6 +827,7 @@ function HomePage({ onSelect, page, position, move, paused }) {
             if (current && !inner) {
               const release = current.speed * Math.exp(-(event.timeStamp - current.time) / 65);
               motion.velocity = 3.8 * Math.tanh(release / 3.8);
+              if (isMobile && motion.moved) motion.rest = { elapsed: 0 };
             }
             if (!current || !browsing) return;
             const dx = event.clientX - current.startX;

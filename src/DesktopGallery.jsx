@@ -502,7 +502,12 @@ function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
     // Use the unsaturated arc so each print opens and closes progressively
     // even where the brightness and size have already reached their peak.
     const front = mobile ? smoothstep(.68, 1, facingArc) * (1 - (motion.fold ?? 0)) : 0;
-    const faceAssist = focus * .08 + near * .30 + front * .37;
+    const rest = motion.rest;
+    const emphasis = rest?.index === index ? rest.weight : 0;
+    const pose = frame.current.userData;
+    pose.open = THREE.MathUtils.damp(pose.open ?? 0, emphasis, 11, safeDelta);
+    const open = pose.open * front;
+    const faceAssist = focus * .08 + near * .30 + front * .37 + open * .22;
     zAxis.lerp(cameraDir, faceAssist).normalize();
 
     yAxis.sub(zAxis.clone().multiplyScalar(yAxis.dot(zAxis))).normalize();
@@ -520,12 +525,12 @@ function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
       const screenUp = printAxes.current.cameraUp.setFromMatrixColumn(state.camera.matrixWorld, 1)
         .applyQuaternion(frame.current.parent.getWorldQuaternion(new THREE.Quaternion()).invert());
       if (screenUp.dot(yAxis) < 0) screenUp.negate();
-      yAxis.lerp(screenUp, near * .4 + front * .36);
+      yAxis.lerp(screenUp, near * .4 + front * .36 + open * .23);
       xAxis.crossVectors(yAxis, zAxis).normalize();
       yAxis.crossVectors(zAxis, xAxis).normalize();
     }
 
-    const lift = (hovered ? 0.12 : 0.045 + focus * 0.04) + front * .075;
+    const lift = (hovered ? 0.12 : 0.045 + focus * 0.04) + front * .075 + open * .085;
     const cardCenter = mobius.position.clone().add(zAxis.clone().multiplyScalar(lift));
     const targetQuaternion = new THREE.Quaternion().setFromRotationMatrix(
       new THREE.Matrix4().makeBasis(xAxis, yAxis, zAxis)
@@ -590,7 +595,7 @@ function ArtworkPanel({ mobile, index, count, art, motionRef, onSelect }) {
     const back = axes.normal.dot(axes.eye) > 0;
     const flipX = back !== axes.inverted;
     // Change the crop with the near edge to preserve the aspect ratio.
-    const widen = 1 + .12 * near * (1 - fold);
+    const widen = 1 + .12 * near * (1 - fold) + .11 * open;
     const crop = PANEL_ASPECT * widen * texture.image.height / texture.image.width;
     const rx = Math.min(1, crop);
     const ry = Math.min(1, 1 / crop);
@@ -764,6 +769,32 @@ function fitPhone(width, height) {
   return { scale: low, x, y: y * Math.cos(cameraTilt), z: -y * Math.sin(cameraTilt), pitch, roll };
 }
 
+// Coast to the nearest print at the predicted stopping point. Blend in
+// only the small alignment correction so the initial release speed survives.
+function settlePrint(motion, group, camera, count, dt) {
+  const rest = motion.rest;
+  const friction = 3.15;
+  if (rest.index === undefined) {
+    const eye = group.worldToLocal(camera.position.clone());
+    const front = Math.atan2(eye.z, eye.x);
+    const step = TAU / count;
+    const stop = motion.progress + motion.velocity / friction;
+    const slot = Math.round((front - stop) / step - .5);
+    rest.index = mod(slot, count);
+    rest.correction = front - (slot + .5) * step - stop;
+  }
+  const before = rest.elapsed;
+  const now = rest.elapsed += dt;
+  const decay = Math.exp(-friction * dt);
+  const coast = motion.velocity * (1 - decay) / friction;
+  motion.velocity *= decay;
+  const align = smoothstep(.12, .92, now) - smoothstep(.12, .92, before);
+  const resume = smoothstep(2.35, 3.65, now);
+  rest.weight = smoothstep(.22, .94, now) * (1 - resume);
+  motion.progress = mod(motion.progress + coast + rest.correction * align + IDLE_LOOP_SPEED * resume * dt, TAU);
+  if (now >= 3.65) motion.rest = null;
+}
+
 function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, onProgress }) {
   const group = useRef(null);
   const ribbon = useRef(null);
@@ -800,8 +831,11 @@ function Scene({ mobile, isVisible, spin, turn, artworks, motionRef, onSelect, o
     motion.spin = THREE.MathUtils.damp(motion.spin ?? 0, spin + (motion.scrub || 0), motion.scrub ? 19 : 5, safeDelta);
     ribbon.current.scale.setScalar(Math.max(.001, 1 - motion.fold ** 1.4));
     ribbon.current.visible = motion.fold < .98;
-    if (!motion.held) {
-      const dt = Math.min(delta, .065);
+    if (turn || !mobile) motion.rest = null;
+    const dt = Math.min(delta, .065);
+    if (motion.rest && group.current) {
+      settlePrint(motion, group.current, state.camera, artworks.length, Math.min(delta, .25));
+    } else if (!motion.held) {
       const friction = mobile ? 3.15 : 5;
       const decay = Math.exp(-friction * dt);
       const travel = motion.velocity * (1 - decay) / friction;
