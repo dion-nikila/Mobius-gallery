@@ -715,24 +715,12 @@ function DesktopGalleryPreview({ onSelect }) {
   );
 }
 
-function GestureHint({ used }) {
-  return <span className="gesture-hint" data-used={used} aria-hidden="true">
-    {["left", "right"].map(side => (
-      <svg key={side} className={`sweep-${side}`} viewBox="0 0 86 38" fill="none">
-        <path d="M2 19C30 18.6 59 18.6 82 19C59 19.5 30 19.5 2 19Z" fill="currentColor" />
-        <path d="M62 3Q69 14 83 19Q69 24 62 35" stroke="currentColor" strokeWidth="1.2" />
-      </svg>
-    ))}
-  </span>;
-}
-
 function HomePage({ onSelect, page, position, move, paused }) {
   const isMobile = useSyncExternalStore(subscribeToViewport, getIsMobile);
   const isVisible = useDocumentVisibility();
   const reduceMotion = useReducedMotion();
   const [activeIndex, setActiveIndex] = useState(null);
   const [failed, setFailed] = useState(false);
-  const [rotated, setRotated] = useState(false);
   const canUseWebGL = useMemo(() => !reduceMotion && supportsWebGL(), [reduceMotion]);
   const motionRef = useRef({ progress: 0, velocity: 0 });
   const inner = page !== "/";
@@ -780,7 +768,6 @@ function HomePage({ onSelect, page, position, move, paused }) {
           className={`desktop-gallery-canvas absolute inset-0 transition-opacity duration-500 ${ready ? "opacity-100" : "pointer-events-none opacity-0"}`}
           onWheel={(event) => {
             if (inner || event.ctrlKey || !event.deltaY) return;
-            setRotated(true);
             motionRef.current.rest = null;
             motionRef.current.velocity = Math.min(1.15, Math.max(-1.15, motionRef.current.velocity + event.deltaY * 0.00128));
           }}
@@ -801,7 +788,6 @@ function HomePage({ onSelect, page, position, move, paused }) {
             if (!current || (event.buttons & 1) === 0) return;
             const motion = motionRef.current;
             if (!motion.moved && Math.hypot(event.clientX - current.startX, event.clientY - current.startY) < 5) return;
-            if (!motion.moved && !inner) setRotated(true);
             motion.moved = true;
             const delta = event.clientX - current.lastX;
             if (inner) {
@@ -854,7 +840,6 @@ function HomePage({ onSelect, page, position, move, paused }) {
             </div>
           </div>
 
-          <GestureHint used={rotated} />
           <div className="landing-copy pointer-events-none absolute inset-x-0 bottom-0 z-20 px-5 pb-8 md:px-10 md:pb-10">
             <h1 className="max-w-3xl text-3xl font-semibold leading-[1.08] tracking-tight text-white md:text-5xl">{landingTitle}</h1>
             <div className="pointer-events-auto mt-2 flex w-fit flex-wrap gap-x-5">
@@ -871,8 +856,6 @@ function HomePage({ onSelect, page, position, move, paused }) {
 function WorkPage({ onSelect, position, move, blocked }) {
   const index = mod(position, artworks.length);
   const art = artworks[index];
-  const [firstPosition, setFirstPosition] = useState(position);
-  if (firstPosition !== null && position !== firstPosition) setFirstPosition(null);
 
   const folio = useRef(null);
   const wheel = useRef({ last: -Infinity, distance: 0, switched: -Infinity });
@@ -923,7 +906,6 @@ function WorkPage({ onSelect, position, move, blocked }) {
               <button type="button" onClick={() => onSelect(art)}>{art.title}</button>
             </h1>
           </div>
-          <GestureHint used={firstPosition === null} />
         </div>
       </div>
     </section>
