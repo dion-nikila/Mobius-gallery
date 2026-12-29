@@ -929,7 +929,7 @@ button, a, select { cursor: pointer; }
 }
 .print:hover::after { inset: -14px; }
 .plate { min-width: 0; }
-.portfolio .plate h1, .portfolio .page-section h1 {
+.portfolio .page-section h1 {
   font: italic 400 clamp(3rem,5.6vw,6.8rem)/.96 Georgia, serif;
   letter-spacing: -.055em;
   color: #f8f5ed;
@@ -1027,7 +1027,7 @@ button, a, select { cursor: pointer; }
 }
 .mobile-gallery[data-open="false"] .mobile-print img { object-fit: contain; background: #02040a; }
 .mobile-gallery[data-open="false"] .mobile-print { transition-duration: .64s; }
-.mobile-caption .mobile-gallery-title { font-family: Georgia, serif; font-weight: 400; font-style: italic; font-size: 1.25rem; }
+.mobile-caption .mobile-gallery-title { font-family: var(--font-sans); font-weight: 600; letter-spacing: -.025em; font-size: 1.25rem; }
 .mobile-caption button.rounded-full { background: transparent; border-color: transparent; font-weight: 300; }
 @media (width < 48rem) {
   .portfolio main:not([data-route="/work"]) .mobile-prints { inset-inline: -8%; }
@@ -1102,7 +1102,7 @@ button, a, select { cursor: pointer; }
 /* Shared gallery captions, navigation and full-size viewing. */
 .site-brand .mobius-mark { display: none; }
 .portfolio .plate h1, .portfolio #artwork-title {
-  font: italic 400 clamp(2rem,3.2vw,3.5rem)/1.06 Georgia, "Times New Roman", serif;
+  font: 600 clamp(1.75rem, 2.7vw, 3rem)/1.08 var(--font-sans);
   letter-spacing: -.035em;
   margin: 0;
   color: #f7f5ef;

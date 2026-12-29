@@ -321,12 +321,20 @@ function SwipePrint({ art, move, enlarge }) {
   const suppressClick = useRef(false);
   const pending = useRef(0);
   const index = artworks.indexOf(art);
+  const previous = useRef(index);
+  const track = useRef(null);
   const Container = enlarge ? "button" : "div";
 
   // Rebase the track before paint so the incoming neighbour continues
   // from its exact position under the pointer after the index changes.
   useLayoutEffect(() => {
     x.stop();
+    const step = mod(index - previous.current, artworks.length);
+    previous.current = index;
+    if (!pending.current && (step === 1 || step === artworks.length - 1) && !reduce) {
+      pending.current = (step <= artworks.length / 2 ? 1 : -1) * (track.current?.clientWidth || 0);
+      x.set(0);
+    }
     if (!pending.current || reduce) x.set(0);
     else {
       x.set(x.get() + pending.current);
@@ -335,7 +343,7 @@ function SwipePrint({ art, move, enlarge }) {
     pending.current = 0;
     gesture.current = null;
     return () => x.stop();
-  }, [art, x, reduce]);
+  }, [index, x, reduce]);
 
   function settle(event, cancelled = false) {
     const drag = gesture.current;
@@ -390,7 +398,7 @@ function SwipePrint({ art, move, enlarge }) {
     onPointerUp={event => settle(event)}
     onPointerCancel={event => settle(event, true)}
     onLostPointerCapture={event => settle(event, true)}>
-    <motion.span className="swipe-track" style={{ x }}>
+    <motion.span ref={track} className="swipe-track" style={{ x }}>
       {[-1,0,1].map(offset => {
         const piece = artworks[mod(index + offset, artworks.length)];
         return <span className="swipe-frame" key={offset} style={{ left: offset * 100 + "%" }}>
@@ -858,12 +866,35 @@ function WorkPage({ onSelect, position, move, blocked }) {
   const art = artworks[index];
 
   const folio = useRef(null);
+  const reduced = useReducedMotion();
+  const visible = useDocumentVisibility();
+  const [interacting, setInteracting] = useState(false);
+  useEffect(() => {
+    if (blocked || reduced || !visible || interacting || artworks.length < 2) return;
+    const main = folio.current.closest("main");
+    let timer;
+    function schedule() {
+      clearTimeout(timer);
+      timer = window.setTimeout(() => move(1), 8000);
+    }
+    function hold() { clearTimeout(timer); }
+    schedule();
+    main.addEventListener("pointerdown", hold);
+    window.addEventListener("pointerup", schedule);
+    window.addEventListener("pointercancel", schedule);
+    return () => {
+      hold();
+      main.removeEventListener("pointerdown", hold);
+      window.removeEventListener("pointerup", schedule);
+      window.removeEventListener("pointercancel", schedule);
+    };
+  }, [blocked, reduced, visible, interacting, position, move]);
   const wheel = useRef({ last: -Infinity, distance: 0, switched: -Infinity });
   useEffect(() => {
     if (blocked) return;
     const main = folio.current.closest("main");
     function browse(event) {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || window.scrollY > 1) return;
+      if (event.ctrlKey || event.metaKey || event.shiftKey || (window.scrollY > 1 && event.deltaY < 0)) return;
       const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       if (!delta) return;
       const dir = Math.sign(delta);
@@ -898,10 +929,14 @@ function WorkPage({ onSelect, position, move, blocked }) {
 
   return (
     <section ref={folio} className="folio" aria-label="Artwork archive">
-      <div className="print-view">
+      <div className="print-view"
+        onPointerEnter={event => { if (event.pointerType === "mouse") setInteracting(true); }}
+        onPointerLeave={() => setInteracting(false)}
+        onFocus={event => { if (event.target.matches(":focus-visible")) setInteracting(true); }}
+        onBlur={() => setInteracting(false)}>
         <SwipePrint art={art} move={move} enlarge={onSelect} />
         <div className="plate">
-          <div className="plate-description" aria-live="polite" aria-atomic="true">
+          <div className="plate-description" key={art.id}>
             <h1 data-long={art.title.length > 22}>
               <button type="button" onClick={() => onSelect(art)}>{art.title}</button>
             </h1>
